@@ -40,7 +40,10 @@ from custom_components.presence_arrival.config_flow import (
 )
 from custom_components.presence_arrival.const import DOMAIN
 from custom_components.presence_arrival.omada import OmadaClientEntry
-from custom_components.presence_arrival.transport import PresenceArrivalAuthError
+from custom_components.presence_arrival.transport import (
+    PresenceArrivalAuthError,
+    PresenceArrivalCertificateError,
+)
 from custom_components.presence_arrival.travel_time import (
     TravelTimeApiNotEnabledError,
     TravelTimeAuthError,
@@ -97,6 +100,11 @@ def _certificate_is(transport: object, fingerprint: str) -> None:
     transport.return_value.async_read_fingerprint.return_value = fingerprint
 
 
+def _credentialed(transport: object) -> list[dict]:
+    """The keyword arguments of each transport built to carry a credential (pinned)."""
+    return [c.kwargs for c in transport.call_args_list if c.kwargs.get("pin_fingerprint")]
+
+
 def _entry(**overrides: object) -> MockConfigEntry:
     """A set-up entry with every service configured."""
     return MockConfigEntry(
@@ -145,6 +153,11 @@ async def test_wizard_with_every_service(hass: HomeAssistant, services: SimpleNa
         "opnsense": OPNSENSE | {"fingerprint": FINGERPRINT},
         "travel_time": KEYS,
     }
+    # Each credential went only over the certificate that was read and saved.
+    assert [k["known_fingerprint"] for k in _credentialed(services.transport)] == [
+        FINGERPRINT,
+        FINGERPRINT,
+    ]
     # Credentials live in data only; dry run is on at first setup.
     assert result["options"] == {
         "dry_run": True,
@@ -531,6 +544,53 @@ async def test_resident_options_survive_omada_failing(
     assert _options(result) == []
 
 
+NEW_PHONE = "02:00:5e:00:53:03"
+
+
+@pytest.mark.parametrize(
+    ("picked", "typed", "stored"),
+    [
+        (NEW_PHONE, "alex-phone", "alex-new-phone"),  # Omada's name for the new phone
+        ("11:22:33:44:55:66", "alex-phone", None),  # Omada has none: the old one goes
+        (NEW_PHONE, "my-name-for-it", "my-name-for-it"),  # edited by hand: kept
+        (PHONE, "alex-phone", "alex-phone"),  # same phone: unchanged
+    ],
+)
+@pytest.mark.usefixtures("mock_setup_entry")
+async def test_editing_a_resident_to_another_phone_takes_its_hostname(
+    hass: HomeAssistant,
+    services: SimpleNamespace,
+    picked: str,
+    typed: str,
+    stored: str | None,
+) -> None:
+    """The edit form pre-fills the old hostname; picking another phone replaces it."""
+    services.omada.return_value.async_get_clients.return_value = [
+        OmadaClientEntry(mac=PHONE, active=False, hostname="alex-phone"),
+        OmadaClientEntry(mac=NEW_PHONE, active=True, hostname="alex-new-phone"),
+        OmadaClientEntry(mac="11:22:33:44:55:66", active=False),
+    ]
+    old = {"person": PERSON, "tracker": TRACKER, "phone_mac": PHONE, "phone_hostname": "alex-phone"}
+    entry = _entry(
+        subentries_data=[
+            ConfigSubentryData(data=old, subentry_type="resident", title="Alex", unique_id=PERSON)
+        ]
+    )
+    entry.add_to_hass(hass)
+    (subentry_id,) = entry.subentries
+    result = await entry.start_subentry_reconfigure_flow(hass, subentry_id)
+    result = await hass.config_entries.subentries.async_configure(
+        result["flow_id"],
+        {"person": PERSON, "tracker": TRACKER, "phone_mac": picked, "phone_hostname": typed},
+    )
+
+    assert result["reason"] == "reconfigure_successful"
+    expected = {"person": PERSON, "tracker": TRACKER, "phone_mac": picked}
+    if stored is not None:
+        expected["phone_hostname"] = stored
+    assert entry.subentries[subentry_id].data == expected
+
+
 @pytest.mark.usefixtures("mock_setup_entry")
 async def test_edit_and_remove_resident(hass: HomeAssistant, services: SimpleNamespace) -> None:
     """A Resident's phone is edited in place (the person is kept unique), then the Resident is removed."""
@@ -644,8 +704,8 @@ async def test_reconfigure_omada_keeps_blank_credentials_and_records_a_new_certi
     assert entry.data["omada"]["api_key"] == OMADA["api_key"]
     assert entry.data["omada"]["fingerprint"] == NEW_FINGERPRINT
     assert entry.data["opnsense"]["api_key"] == OPNSENSE["api_key"]
-    # A new host has no pin to check before the credential goes out.
-    assert services.transport.call_args.kwargs["known_fingerprint"] is None
+    # A new host has no saved pin: the credential goes only to the certificate just read.
+    assert _credentialed(services.transport)[-1]["known_fingerprint"] == NEW_FINGERPRINT
 
 
 async def test_reconfigure_refuses_http_and_shows_errors(
@@ -724,7 +784,7 @@ async def test_reauth_omada_asks_only_for_its_credential(
 async def test_reauth_meets_a_new_certificate_and_sends_nothing(
     hass: HomeAssistant, services: SimpleNamespace
 ) -> None:
-    """The probe is pinned to the saved fingerprint; a new one stops it before any credential."""
+    """The handshake shows a certificate other than the saved one: no credential goes out."""
     _certificate_is(services.transport, NEW_FINGERPRINT)
     entry = _entry()
     entry.add_to_hass(hass)
@@ -733,14 +793,35 @@ async def test_reauth_meets_a_new_certificate_and_sends_nothing(
 
     assert (result["type"], result["step_id"]) == (FlowResultType.FORM, "reauth_omada")
     assert result["errors"] == {"base": "certificate_changed"}
-    assert services.transport.call_args.kwargs["known_fingerprint"] == FINGERPRINT
-    services.omada.assert_not_called()  # the new key never left Home Assistant
-    assert entry.data["omada"]["fingerprint"] == FINGERPRINT
-    assert entry.data["omada"]["api_key"] == OMADA["api_key"]
+    assert _credentialed(services.transport) == []  # no transport for the key was built
+    services.omada.assert_not_called()
+    assert entry.data["omada"] == OMADA | {"fingerprint": FINGERPRINT}
     # The certificate_changed repair offers to trust the new one; the source is not stopped.
     issue = ir.async_get(hass).async_get_issue(DOMAIN, "certificate_changed_omada")
     assert issue is not None
     assert issue.data["fingerprint"] == NEW_FINGERPRINT
+
+
+async def test_reauth_pins_the_credentialed_request_to_the_saved_certificate(
+    hass: HomeAssistant, services: SimpleNamespace
+) -> None:
+    """The handshake matched, but the request carrying the key met another certificate.
+
+    The request is pinned, so the TLS handshake refuses it before the key is
+    sent (the transport's own tests show this against a real TLS server).
+    """
+    services.omada.return_value.async_get_clients.side_effect = PresenceArrivalCertificateError
+    entry = _entry()
+    entry.add_to_hass(hass)
+    result = await entry.start_reauth_flow(hass, context={"credential": "omada"})
+    result = await _submit(hass, result, {"api_key": "new-key"})
+
+    assert result["errors"] == {"base": "certificate_changed"}
+    (pinned,) = _credentialed(services.transport)
+    assert pinned["known_fingerprint"] == FINGERPRINT
+    assert services.omada.call_args.args[0] is services.transport.return_value
+    services.omada.return_value.async_get_clients.assert_awaited_once()
+    assert entry.data["omada"] == OMADA | {"fingerprint": FINGERPRINT}
 
 
 async def test_reauth_opnsense_meets_a_new_certificate_and_sends_nothing(
@@ -754,24 +835,42 @@ async def test_reauth_opnsense_meets_a_new_certificate_and_sends_nothing(
     result = await _submit(hass, result, {"api_key": "new-key", "api_secret": "new-secret"})
 
     assert result["errors"] == {"base": "certificate_changed"}
+    assert _credentialed(services.transport) == []
     services.opnsense.assert_not_called()
-    assert entry.data["opnsense"]["fingerprint"] == FINGERPRINT
-    assert entry.data["opnsense"]["api_key"] == OPNSENSE["api_key"]
+    assert entry.data["opnsense"] == OPNSENSE | {"fingerprint": FINGERPRINT}
     assert ir.async_get(hass).async_get_issue(DOMAIN, "certificate_changed_opnsense")
 
 
-async def test_reconfigure_same_host_meets_a_new_certificate_and_sends_nothing(
+async def test_reconfigure_same_host_pins_the_credentialed_request(
     hass: HomeAssistant, services: SimpleNamespace
 ) -> None:
-    """Keeping the host keeps the pin: a new certificate is refused and nothing is saved."""
-    _certificate_is(services.transport, NEW_FINGERPRINT)
+    """Keeping the host keeps the pin: the request with the new key refuses another certificate."""
+    services.opnsense.return_value.async_get_arp.side_effect = PresenceArrivalCertificateError
     entry = _entry()
     entry.add_to_hass(hass)
     result = await _reconfigure(hass, entry, "reconfigure_opnsense")
     result = await _submit(hass, result, OPNSENSE | {"api_key": "new-key", "api_secret": "new"})
 
     assert result["errors"] == {"base": "certificate_changed"}
-    assert services.transport.call_args.kwargs["known_fingerprint"] == FINGERPRINT
+    (pinned,) = _credentialed(services.transport)
+    assert pinned["known_fingerprint"] == FINGERPRINT
+    assert entry.data["opnsense"] == OPNSENSE | {"fingerprint": FINGERPRINT}
+
+
+async def test_reconfigure_same_host_meets_a_new_certificate_and_sends_nothing(
+    hass: HomeAssistant, services: SimpleNamespace
+) -> None:
+    """Typing 443 for a saved default port is the same address: the pin holds."""
+    _certificate_is(services.transport, NEW_FINGERPRINT)
+    entry = _entry()
+    entry.add_to_hass(hass)
+    result = await _reconfigure(hass, entry, "reconfigure_opnsense")
+    result = await _submit(
+        hass, result, OPNSENSE | {CONF_PORT: 443, "api_key": "new-key", "api_secret": "new"}
+    )
+
+    assert result["errors"] == {"base": "certificate_changed"}
+    assert _credentialed(services.transport) == []
     services.opnsense.assert_not_called()
     assert entry.data["opnsense"] == OPNSENSE | {"fingerprint": FINGERPRINT}
     issue = ir.async_get(hass).async_get_issue(DOMAIN, "certificate_changed_opnsense")
@@ -779,17 +878,20 @@ async def test_reconfigure_same_host_meets_a_new_certificate_and_sends_nothing(
     assert issue.data["fingerprint"] == NEW_FINGERPRINT
 
 
-async def test_a_certificate_that_changes_during_the_probe_is_not_saved(
+async def test_an_unreadable_certificate_is_not_a_match(
     hass: HomeAssistant, services: SimpleNamespace
 ) -> None:
-    """The pre-flight matched but the probe met another certificate: refused, nothing saved."""
-    services.transport.return_value.fingerprint = NEW_FINGERPRINT
+    """When the certificate cannot be read, nothing is sent and nothing is saved."""
+    services.transport.return_value.async_read_fingerprint.side_effect = (
+        PresenceArrivalConnectionError
+    )
     entry = _entry()
     entry.add_to_hass(hass)
     result = await entry.start_reauth_flow(hass, context={"credential": "omada"})
     result = await _submit(hass, result, {"api_key": "new-key"})
 
-    assert result["errors"] == {"base": "certificate_changed"}
+    assert result["errors"] == {"base": "cannot_connect"}
+    services.omada.assert_not_called()
     assert entry.data["omada"] == OMADA | {"fingerprint": FINGERPRINT}
 
 

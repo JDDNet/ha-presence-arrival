@@ -77,7 +77,12 @@ from .const import (
 )
 from .omada import OmadaClient, OmadaClientEntry
 from .opnsense import ArpEntry, OpnsenseClient
-from .transport import PresenceArrivalAuthError, SecureTransport, normalize_mac
+from .transport import (
+    PresenceArrivalAuthError,
+    PresenceArrivalCertificateError,
+    SecureTransport,
+    normalize_mac,
+)
 from .travel_time import (
     GoogleTravelTimeClient,
     HereTravelTimeClient,
@@ -136,7 +141,7 @@ async def _probe[T](call: Awaitable[T]) -> tuple[T | None, str | None]:
     """Await `call`; return its result, or the error key of its failure."""
     try:
         return await call, None
-    except CertificateChangedError:
+    except CertificateChangedError, PresenceArrivalCertificateError:
         return None, "certificate_changed"
     except PresenceArrivalAuthError, TravelTimeAuthError:
         return None, "invalid_auth"
@@ -158,29 +163,33 @@ class CertificateChangedError(PresenceArrivalError):
     """The host presents a certificate other than the one saved; nothing was sent."""
 
 
-async def _pinned_transport(hass: HomeAssistant, cfg: Mapping[str, Any]) -> SecureTransport:
-    """A transport for `cfg`; when a fingerprint is pinned, it is checked first.
+async def _connect(hass: HomeAssistant, cfg: Mapping[str, Any]) -> SecureTransport:
+    """A transport that carries a credential only over the certificate it has checked.
 
-    The check is a request without any credential, so a credential typed into
-    Reauth or Reconfigure never reaches a certificate other than the saved one.
+    A bare TLS handshake, sending nothing, reads the certificate first. If a
+    fingerprint is saved for this address and the certificate differs, nothing
+    goes out. Then every request is pinned to that exact certificate, so even
+    one that changes between the two connections is refused in the handshake,
+    before the credential is sent. A certificate that cannot be read is no match.
     """
-    transport = _transport(hass, cfg)
+    seen = await _transport(hass, cfg).async_read_fingerprint()
     known = cfg.get(CONF_FINGERPRINT)
-    if known:
-        seen = await transport.async_read_fingerprint()
-        if seen and seen != known:
-            raise CertificateChangedError("The certificate has changed")
-    return transport
+    if known and seen != known:
+        raise CertificateChangedError("The certificate has changed")
+    return _transport(hass, cfg, pin=seen)
 
 
-def _transport(hass: HomeAssistant, cfg: Mapping[str, Any]) -> SecureTransport:
+def _transport(
+    hass: HomeAssistant, cfg: Mapping[str, Any], *, pin: str | None = None
+) -> SecureTransport:
     verify = cfg.get(CONF_VERIFY_SSL, True)
     return SecureTransport(
         cfg[CONF_HOST],
         async_get_clientsession(hass, verify_ssl=verify),
         port=cfg.get(CONF_PORT),
         verify_ssl=verify,
-        known_fingerprint=cfg.get(CONF_FINGERPRINT),
+        known_fingerprint=pin or cfg.get(CONF_FINGERPRINT),
+        pin_fingerprint=pin is not None,
     )
 
 
@@ -188,7 +197,7 @@ async def _read_omada(
     hass: HomeAssistant, cfg: Mapping[str, Any]
 ) -> tuple[list[OmadaClientEntry], str | None]:
     """Read Omada's client list; also return the certificate's fingerprint."""
-    transport = await _pinned_transport(hass, cfg)
+    transport = await _connect(hass, cfg)
     client = OmadaClient(
         transport,
         cfg[CONF_CONTROLLER_ID],
@@ -204,7 +213,7 @@ async def _read_opnsense(
     hass: HomeAssistant, cfg: Mapping[str, Any]
 ) -> tuple[list[ArpEntry], str | None]:
     """Read OPNsense's ARP table; also return the certificate's fingerprint."""
-    transport = await _pinned_transport(hass, cfg)
+    transport = await _connect(hass, cfg)
     client = OpnsenseClient(transport, cfg[CONF_API_KEY], cfg[CONF_API_SECRET])
     return await client.async_get_arp(), transport.fingerprint
 
@@ -307,7 +316,7 @@ def _pin(base: dict[str, Any], existing: Mapping[str, Any], mode: str) -> None:
     same = mode == "reauth" or (
         mode == "reconfigure"
         and base.get(CONF_HOST) == existing.get(CONF_HOST)
-        and base.get(CONF_PORT) == existing.get(CONF_PORT)
+        and (base.get(CONF_PORT) or 443) == (existing.get(CONF_PORT) or 443)
     )
     if same:
         base[CONF_FINGERPRINT] = known
@@ -318,7 +327,7 @@ def _fingerprint_result(
 ) -> tuple[dict[str, Any] | None, Errors]:
     """Save the seen fingerprint, unless it differs from the one the probe was pinned to."""
     known = cfg.get(CONF_FINGERPRINT)
-    if known and seen and seen != known:
+    if known and seen != known:  # an unread certificate is no match either
         return None, {"base": "certificate_changed"}
     if seen:
         cfg[CONF_FINGERPRINT] = seen
@@ -767,8 +776,14 @@ class ResidentSubentryFlow(ConfigSubentryFlow):
                 except PresenceArrivalDataError:
                     errors[CONF_PHONE_MAC] = "invalid_mac"
             hostname = str(user_input.get(CONF_PHONE_HOSTNAME) or "").strip().lower()
-            if not hostname and CONF_PHONE_MAC in data:
-                # Picked from Omada's list: keep the hostname Omada knows it by.
+            before = subentry.data if subentry else {}
+            if (
+                CONF_PHONE_MAC in data
+                and data[CONF_PHONE_MAC] != before.get(CONF_PHONE_MAC)
+                and hostname == before.get(CONF_PHONE_HOSTNAME, "")
+            ):
+                # Another phone, and the hostname field left as it was: take the
+                # name Omada knows the new phone by, or none.
                 hostname = self._hostnames.get(data[CONF_PHONE_MAC], "")
             if hostname:
                 data[CONF_PHONE_HOSTNAME] = hostname
