@@ -26,15 +26,10 @@ def mock_setup_entry() -> Generator[AsyncMock]:
 
 @pytest.fixture
 def mock_client() -> Generator[MagicMock]:
-    """The device client, patched in __init__.py and config_flow.py, answering STATUS."""
-    with (
-        patch(
-            "custom_components.presence_arrival.PresenceArrivalClient", autospec=True
-        ) as client_class,
-        patch(
-            "custom_components.presence_arrival.config_flow.PresenceArrivalClient", new=client_class
-        ),
-    ):
+    """The device client, patched in __init__.py, answering STATUS."""
+    with patch(
+        "custom_components.presence_arrival.PresenceArrivalClient", autospec=True
+    ) as client_class:
         client = client_class.return_value
         client.async_get_status.return_value = STATUS
         yield client

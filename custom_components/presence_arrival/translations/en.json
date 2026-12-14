@@ -2,21 +2,295 @@
   "config": {
     "step": {
       "user": {
-        "description": "Enter the address of your Presence & Arrival device.",
+        "title": "Home",
+        "description": "Where the house is. Presence & Arrival measures the distance of each Resident from here.",
         "data": {
-          "host": "Host"
+          "latitude": "Latitude",
+          "longitude": "Longitude"
         },
         "data_description": {
-          "host": "The hostname or IP address of the device on your network."
+          "latitude": "Defaults to your Home Assistant home.",
+          "longitude": "Defaults to your Home Assistant home."
+        }
+      },
+      "network": {
+        "title": "Network",
+        "description": "Which of your network's controllers say who is on the home Wi-Fi. Omada is read first; OPNsense's ARP table is the fallback. Each is checked on the next screens.",
+        "data": {
+          "use_omada": "Omada controller",
+          "use_opnsense": "OPNsense firewall"
+        }
+      },
+      "omada": {
+        "title": "Omada",
+        "description": "Only HTTPS is used. Give the controller's host alone, without `https://`. Create a read-only Omada Open API application (Client mode) or an API key, with access to the one site only, so a leaked credential can read client lists and nothing else.",
+        "data": {
+          "host": "Host",
+          "port": "Port",
+          "verify_ssl": "Check the certificate",
+          "controller_id": "Controller ID",
+          "site": "Site name",
+          "api_key": "API key",
+          "client_id": "Client ID",
+          "client_secret": "Client secret"
+        },
+        "data_description": {
+          "host": "The controller's hostname or IP address.",
+          "port": "Leave empty for 443.",
+          "verify_ssl": "Turn off only for a self-signed certificate. Home Assistant then remembers the certificate and tells you if it changes.",
+          "controller_id": "The ID in the Open API settings (omadacId).",
+          "site": "The name of the site the Wi-Fi belongs to.",
+          "api_key": "API Key mode. Leave the client ID and secret empty. When changing settings later, leave all credentials empty to keep the saved ones.",
+          "client_id": "Client mode.",
+          "client_secret": "Client mode."
+        }
+      },
+      "opnsense": {
+        "title": "OPNsense",
+        "description": "Only HTTPS is used. Give the firewall's host alone, without `https://`. Create an OPNsense user just for this, with the single privilege Diagnostics: ARP Table, and make an API key for it.",
+        "data": {
+          "host": "Host",
+          "port": "Port",
+          "verify_ssl": "Check the certificate",
+          "api_key": "API key",
+          "api_secret": "API secret"
+        },
+        "data_description": {
+          "host": "The firewall's hostname or IP address.",
+          "port": "Leave empty for 443.",
+          "verify_ssl": "Turn off only for a self-signed certificate. Home Assistant then remembers the certificate and tells you if it changes.",
+          "api_key": "When changing settings later, leave the key and secret empty to keep the saved ones.",
+          "api_secret": "Shown once by OPNsense when the key is made."
+        }
+      },
+      "travel_time": {
+        "title": "Travel time",
+        "description": "Keys for the services that work out when a Resident will arrive. Each is tested with one tiny route. Restrict each key to its one API (Google: Routes API; HERE: Routing). With neither, Waze and a rough estimate are used.",
+        "data": {
+          "google_api_key": "Google API key",
+          "here_api_key": "HERE API key"
+        },
+        "data_description": {
+          "google_api_key": "Optional. When changing settings later, leave empty to keep the saved key.",
+          "here_api_key": "Optional. When changing settings later, leave empty to keep the saved key."
+        }
+      },
+      "reconfigure": {
+        "title": "Reconfigure",
+        "description": "What do you want to change?",
+        "menu_options": {
+          "reconfigure_home": "Home",
+          "reconfigure_omada": "Omada",
+          "reconfigure_opnsense": "OPNsense",
+          "reconfigure_travel_time": "Travel time"
+        }
+      },
+      "reconfigure_home": {
+        "title": "Home",
+        "description": "Where the house is.",
+        "data": {
+          "latitude": "Latitude",
+          "longitude": "Longitude"
+        }
+      },
+      "reconfigure_omada": {
+        "title": "Omada",
+        "description": "Only HTTPS is used. Leave all credentials empty to keep the saved ones.",
+        "data": {
+          "host": "Host",
+          "port": "Port",
+          "verify_ssl": "Check the certificate",
+          "controller_id": "Controller ID",
+          "site": "Site name",
+          "api_key": "API key",
+          "client_id": "Client ID",
+          "client_secret": "Client secret"
+        }
+      },
+      "reconfigure_opnsense": {
+        "title": "OPNsense",
+        "description": "Only HTTPS is used. Leave the key and secret empty to keep the saved ones.",
+        "data": {
+          "host": "Host",
+          "port": "Port",
+          "verify_ssl": "Check the certificate",
+          "api_key": "API key",
+          "api_secret": "API secret"
+        }
+      },
+      "reconfigure_travel_time": {
+        "title": "Travel time",
+        "description": "Leave a key empty to keep the saved one.",
+        "data": {
+          "google_api_key": "Google API key",
+          "here_api_key": "HERE API key"
+        }
+      },
+      "reauth_omada": {
+        "title": "Omada refused the credential",
+        "description": "Enter a new API key, or a new client ID and secret.",
+        "data": {
+          "api_key": "API key",
+          "client_id": "Client ID",
+          "client_secret": "Client secret"
+        }
+      },
+      "reauth_opnsense": {
+        "title": "OPNsense refused the key",
+        "description": "Enter the firewall's new API key and secret.",
+        "data": {
+          "api_key": "API key",
+          "api_secret": "API secret"
+        }
+      },
+      "reauth_google": {
+        "title": "Google refused the key",
+        "description": "Enter a new Google API key.",
+        "data": {
+          "google_api_key": "Google API key"
+        }
+      },
+      "reauth_here": {
+        "title": "HERE refused the key",
+        "description": "Enter a new HERE API key.",
+        "data": {
+          "here_api_key": "HERE API key"
         }
       }
     },
     "error": {
-      "cannot_connect": "Failed to connect to the device. Check the address and that the device is on.",
+      "http_refused": "Only HTTPS is used: `http://` addresses are refused. Give the host alone.",
+      "invalid_host": "That is not a host. Give a hostname or IP address alone, without a scheme, path or spaces.",
+      "no_network_source": "Choose at least one of Omada and OPNsense.",
+      "credentials_missing": "Give an API key, or both a client ID and secret.",
+      "credentials_both": "Use an API key or a client ID and secret, not both.",
+      "cannot_connect": "Could not connect. Check the host and port, and that the certificate is trusted or its check is off.",
+      "invalid_auth": "The credential was refused.",
+      "invalid_response": "The service answered with something unexpected. For Omada, check the controller ID and site name.",
+      "api_not_enabled": "The key works, but its API is not enabled for it.",
+      "rate_limited": "The service says there were too many requests. Try again in a few minutes.",
       "unknown": "Unexpected error. The Home Assistant log has the details."
     },
     "abort": {
-      "already_configured": "This device is already set up."
+      "single_instance_allowed": "Presence & Arrival is already set up. It has one entry for the whole house.",
+      "unknown_credential": "That credential is not one this integration asks for.",
+      "reauth_successful": "The credential was accepted.",
+      "reconfigure_successful": "The settings were saved."
+    }
+  },
+  "config_subentries": {
+    "resident": {
+      "initiate_flow": {
+        "user": "Add Resident",
+        "reconfigure": "Edit Resident"
+      },
+      "entry_type": "Resident",
+      "step": {
+        "user": {
+          "title": "Add Resident",
+          "description": "Who to follow: their person, the Companion app's GPS tracker on their phone, and the phone on your Wi-Fi.",
+          "data": {
+            "person": "Person",
+            "tracker": "Companion GPS tracker",
+            "phone_mac": "Phone's MAC address",
+            "phone_hostname": "Phone's hostname"
+          },
+          "data_description": {
+            "person": "The person this Resident is.",
+            "tracker": "The device tracker of the Home Assistant Companion app.",
+            "phone_mac": "Pick from Omada's clients, or type one, or leave empty for a Resident followed by GPS alone. Turn off the phone's private Wi-Fi address for this network, or its MAC changes.",
+            "phone_hostname": "Optional. Used to find the phone if its MAC changes."
+          }
+        },
+        "reconfigure": {
+          "title": "Edit Resident",
+          "description": "Change the phone or tracker. Remove the Resident from the entry's menu.",
+          "data": {
+            "person": "Person",
+            "tracker": "Companion GPS tracker",
+            "phone_mac": "Phone's MAC address",
+            "phone_hostname": "Phone's hostname"
+          },
+          "data_description": {
+            "person": "The person this Resident is.",
+            "tracker": "The device tracker of the Home Assistant Companion app.",
+            "phone_mac": "Pick from Omada's clients, or type one, or leave empty for GPS alone.",
+            "phone_hostname": "Optional. Used to find the phone if its MAC changes."
+          }
+        }
+      },
+      "error": {
+        "invalid_mac": "That is not a MAC address. Use six pairs of hex digits, such as aa:bb:cc:dd:ee:ff.",
+        "already_resident": "That person is already a Resident."
+      },
+      "abort": {
+        "reconfigure_successful": "The Resident was saved."
+      }
+    }
+  },
+  "options": {
+    "step": {
+      "init": {
+        "title": "Configure",
+        "description": "Everyday settings. Dry run works everything out and shows it, but nothing should act on it yet; turn it off to go live.",
+        "data": {
+          "dry_run": "Dry run",
+          "presence_override": "Presence override"
+        },
+        "data_description": {
+          "dry_run": "On at first setup.",
+          "presence_override": "Auto lets the phones decide; Home or Away forces the house, such as when there are guests."
+        },
+        "sections": {
+          "advanced": {
+            "name": "Advanced",
+            "description": "The defaults suit most homes.",
+            "data": {
+              "away_after_minutes": "Minutes before Away"
+            },
+            "data_description": {
+              "away_after_minutes": "How long every Resident must have been out before the house is Away."
+            }
+          }
+        }
+      }
+    }
+  },
+  "selector": {
+    "presence_override": {
+      "options": {
+        "auto": "Auto",
+        "home": "Home",
+        "away": "Away"
+      }
+    }
+  },
+  "issues": {
+    "certificate_changed": {
+      "title": "The {service} certificate has changed",
+      "fix_flow": {
+        "step": {
+          "confirm": {
+            "title": "Trust the new {service} certificate?",
+            "description": "The certificate {service} presents is not the one Home Assistant saw before. If you replaced it, or reinstalled {service}, trust the new one. If you did not, someone may be answering in its place: do not trust it, and check your network."
+          }
+        }
+      }
+    },
+    "credential_rejected": {
+      "title": "{service} refused the credential",
+      "fix_flow": {
+        "step": {
+          "confirm": {
+            "title": "Enter a new {service} credential",
+            "description": "{service} refused the saved credential: it may have been revoked or changed. Select Submit to enter a new one."
+          }
+        }
+      }
+    },
+    "hostname_ambiguous": {
+      "title": "A Resident's phone matches more than one client",
+      "description": "More than one client on the network has the hostname saved for a Resident's phone. Edit the Resident, and pick the phone's MAC address instead."
     }
   },
   "entity": {
