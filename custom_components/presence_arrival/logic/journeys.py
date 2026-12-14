@@ -67,7 +67,7 @@ class Reading:
     """
 
     is_in: bool
-    at_home: bool = False
+    at_home: bool
     lat: float | None = None
     lon: float | None = None
     speed: float | None = None

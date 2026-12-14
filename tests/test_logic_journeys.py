@@ -27,6 +27,7 @@ def at(km: float, kmh: float | None = None) -> Reading:
     """A phone km north of home, optionally reporting its GPS speed."""
     return Reading(
         is_in=False,
+        at_home=False,
         lat=HOME[0] + km / KM_PER_DEGREE,
         lon=HOME[1],
         speed=None if kmh is None else abs(kmh) / 3.6,
