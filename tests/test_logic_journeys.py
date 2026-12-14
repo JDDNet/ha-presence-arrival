@@ -33,7 +33,7 @@ def at(km: float, kmh: float | None = None) -> Reading:
     )
 
 
-IN = Reading(is_in=True, lat=HOME[0], lon=HOME[1])
+IN = Reading(is_in=True, at_home=True, lat=HOME[0], lon=HOME[1])
 
 
 class Street:
@@ -231,10 +231,8 @@ def test_when_every_service_fails_the_rough_estimate_caps_Certainty() -> None:
     view = s.journey("Jacob")
     assert view.service == "rough"
     assert view.certainty <= 70
-    # every service is skipped, so each ask is answered by the rough estimate: 40 km/h over the km left
-    assert abs(view.estimated_arrival - (s.now + timedelta(hours=view.km / 40))) < timedelta(
-        minutes=1
-    )
+    # every service fails, so the rough estimate answers: 30 km at 40 km/h from 08:00 is 08:45
+    assert abs(view.estimated_arrival - datetime(2026, 12, 7, 8, 45)) < timedelta(minutes=1)
     s.tick(40)
     assert s.last("Jacob").out == "arrived"
 
@@ -395,3 +393,16 @@ def test_settings_default_to_the_documented_limits() -> None:
     cfg = JourneySettings()
     assert (cfg.start_certainty, cfg.stop_certainty, cfg.rough_cap) == (70, 40, 70)
     assert (cfg.learn_after, cfg.keep_journeys, cfg.daily_cap) == (20, 60, 250)
+
+
+def test_a_phone_going_stale_mid_Journey_cuts_it_rather_than_arriving() -> None:
+    s = Street()
+    s.drive("Jacob", 30, 40)
+    s.tick(5)
+    assert s.journey("Jacob") is not None
+    # the location goes out of date 25 km out: counted as in, so the house turns Home, but not at home
+    stale = Reading(is_in=True, at_home=False, lat=HOME[0] + 25 / KM_PER_DEGREE, lon=HOME[1])
+    s.now += timedelta(minutes=1)
+    s.j.update(s.now, "home", {"Jacob": stale})
+    assert s.journey("Jacob") is None
+    assert s.last("Jacob").out == "cut"

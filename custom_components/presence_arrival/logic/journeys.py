@@ -59,9 +59,15 @@ class JourneySettings:
 
 @dataclass(frozen=True)
 class Reading:
-    """A Resident this minute: in or out, and the phone's GPS (speed in m/s when it reports one)."""
+    """A Resident this minute: in or out, and the phone's GPS (speed in m/s when it reports one).
+
+    is_in also counts an unknown or out-of-date location as in. at_home is narrower: the
+    location says home, or the phone is On the network. Only at_home ends a Journey as an
+    arrival; a phone that merely goes stale mid-Journey turns the house Home, which cuts it.
+    """
 
     is_in: bool
+    at_home: bool = False
     lat: float | None = None
     lon: float | None = None
     speed: float | None = None
@@ -300,7 +306,7 @@ class Journeys:
         elif j.under_since is not None:
             j.under = max(j.under, round((now - j.under_since).total_seconds() / 60, 1))
             j.under_since = None
-        if r.is_in:
+        if r.at_home:
             close = "arrived"
         elif house != "away" and close is None:
             close = "cut"
