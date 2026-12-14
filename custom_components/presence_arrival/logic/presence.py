@@ -9,7 +9,7 @@ from dataclasses import dataclass
 from datetime import datetime, timedelta
 from typing import Literal
 
-LOCATION_MAX_AGE = timedelta(minutes=60)
+LOCATION_MAX_AGE = timedelta(hours=2)
 
 House = Literal["home", "away"]
 Override = Literal["auto", "home", "away"]

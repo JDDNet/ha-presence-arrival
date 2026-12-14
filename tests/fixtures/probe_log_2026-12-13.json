@@ -70,6 +70,50 @@
   },
   {
    "from": "09:45",
+   "to": "10:00",
+   "note": "normal",
+   "omada": [
+    {
+     "mac": "02:00:5e:00:53:01",
+     "hostname": "phone-a",
+     "ip": "192.0.2.10"
+    },
+    {
+     "mac": "02:00:5e:00:53:02",
+     "hostname": "phone-b",
+     "ip": "192.0.2.11"
+    }
+   ],
+   "arp": [
+    {
+     "mac": "02:00:5e:00:53:01",
+     "hostname": null,
+     "ip": "192.0.2.10"
+    },
+    {
+     "mac": "02:00:5e:00:53:02",
+     "hostname": null,
+     "ip": "192.0.2.11"
+    }
+   ],
+   "location": {
+    "state": "home",
+    "age_minutes": 2
+   }
+  },
+  {
+   "from": "10:00",
+   "to": "11:13",
+   "note": "both phones off Omada and ARP for 73 minutes; location home",
+   "omada": [],
+   "arp": [],
+   "location": {
+    "state": "home",
+    "age_minutes": 2
+   }
+  },
+  {
+   "from": "11:13",
    "to": "12:00",
    "note": "normal",
    "omada": [
@@ -158,6 +202,50 @@
   },
   {
    "from": "14:08",
+   "to": "15:00",
+   "note": "normal",
+   "omada": [
+    {
+     "mac": "02:00:5e:00:53:01",
+     "hostname": "phone-a",
+     "ip": "192.0.2.10"
+    },
+    {
+     "mac": "02:00:5e:00:53:02",
+     "hostname": "phone-b",
+     "ip": "192.0.2.11"
+    }
+   ],
+   "arp": [
+    {
+     "mac": "02:00:5e:00:53:01",
+     "hostname": null,
+     "ip": "192.0.2.10"
+    },
+    {
+     "mac": "02:00:5e:00:53:02",
+     "hostname": null,
+     "ip": "192.0.2.11"
+    }
+   ],
+   "location": {
+    "state": "home",
+    "age_minutes": 2
+   }
+  },
+  {
+   "from": "15:00",
+   "to": "17:00",
+   "note": "both phones off Omada and ARP for 120 minutes; location home",
+   "omada": [],
+   "arp": [],
+   "location": {
+    "state": "home",
+    "age_minutes": 2
+   }
+  },
+  {
+   "from": "17:00",
    "to": "22:00",
    "note": "normal",
    "omada": [

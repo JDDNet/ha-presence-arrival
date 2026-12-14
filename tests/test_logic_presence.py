@@ -46,7 +46,9 @@ def test_unknown_location_counts_as_in() -> None:
 
 
 def test_out_of_date_location_counts_as_in() -> None:
-    assert resident_is_in(False, loc("not_home", age_min=120), NOW)
+    assert not resident_is_in(False, loc("not_home", age_min=116), NOW)
+    assert not resident_is_in(False, loc("not_home", age_min=120), NOW)
+    assert resident_is_in(False, loc("not_home", age_min=121), NOW)
     assert resident_is_in(False, Location("not_home", None), NOW)
 
 
@@ -182,6 +184,8 @@ def test_replay_covers_the_omada_outage_the_double_outage_and_the_8_minute_drop(
     assert notes.count("Omada controller down; ARP still sees the phones") == 45
     assert sum("both unavailable" in n for n in notes) == 30
     assert sum("8-minute drop" in n for n in notes) == 8
+    assert sum("for 73 minutes" in n for n in notes) == 73
+    assert sum("for 120 minutes" in n for n in notes) == 120
 
 
 def test_fixture_holds_no_real_mac_ip_hostname_or_coordinate() -> None:
