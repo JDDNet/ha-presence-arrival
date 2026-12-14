@@ -11,9 +11,11 @@ early when the Travel mode changes or the rough estimate moves by more than the 
 """
 
 import math
-from dataclasses import dataclass, field
+from dataclasses import asdict, dataclass, field
 from datetime import datetime, timedelta
+from typing import Any
 
+from . import state
 from .learning import JourneyRecord, Learned, learn
 from .presence import House
 from .travel import SERVICES, ServiceBudget
@@ -98,6 +100,18 @@ class JourneyView:
     service_estimate: datetime | None  # before the learned bias
 
 
+@dataclass(frozen=True)
+class JourneyEnded:
+    """A Journey that has just ended, for the event that says so."""
+
+    name: str
+    outcome: str  # "arrived", "dropped" or "cut"
+    mode: str
+    started: datetime
+    ended: datetime
+    error_minutes: float | None  # actual minus Estimated arrival; arrived only
+
+
 @dataclass
 class _Journey:
     t0: datetime
@@ -161,6 +175,32 @@ class Journeys:
         self.records: list[JourneyRecord] = list(records or [])[-self._cfg.keep_journeys :]
         self.learned: Learned = self._learn()
         self._tracks: dict[str, _Track] = {}
+        self.ended: list[JourneyEnded] = []  # the Journeys the last update ended
+
+    def dump(self) -> dict[str, Any]:
+        """Everything to keep across a restart: Journeys, timers, the record and the budget."""
+        return state.encode(
+            {
+                "tracks": {name: asdict(t) for name, t in self._tracks.items()},
+                "records": [asdict(r) for r in self.records],
+                "budget": self.budget.dump(),
+            }
+        )
+
+    def load(self, saved: dict[str, Any]) -> None:
+        """Take back what `dump` kept; the learning is worked out again from the record."""
+        data = state.decode(saved)
+        self._tracks = {}
+        for name, raw in data.get("tracks", {}).items():
+            journey = raw.pop("journey", None)
+            track = _Track(**raw)
+            track.journey = _Journey(**journey) if journey else None
+            self._tracks[name] = track
+        self.records = [JourneyRecord(**r) for r in data.get("records", [])][
+            -self._cfg.keep_journeys :
+        ]
+        self.learned = self._learn()
+        self.budget.load(data.get("budget", {}))
 
     def _learn(self) -> Learned:
         c = self._cfg
@@ -195,6 +235,7 @@ class Journeys:
     def update(self, now: datetime, house: House, readings: dict[str, Reading]) -> list[Ask]:
         """Run for this minute: returns the travel times to ask for, one per Resident due."""
         asks: list[Ask] = []
+        self.ended = []
         self.budget.release_pending()
         closed: list[JourneyRecord] = []
         for name, reading in readings.items():
@@ -326,6 +367,7 @@ class Journeys:
             under=under if arrived else None,
             cs=j.cs,
         )
+        self.ended.append(JourneyEnded(name, close, record.mode, j.t0, now, record.err))
         t.journey = None
         t.ask_at = t.ask_mode = t.ask_rough = t.next_ask = None
         if close == "dropped":
@@ -406,6 +448,7 @@ class Journeys:
 
 __all__ = [
     "Ask",
+    "JourneyEnded",
     "JourneySettings",
     "JourneyView",
     "Journeys",

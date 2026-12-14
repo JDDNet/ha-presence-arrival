@@ -3,11 +3,11 @@
 from homeassistant.core import HomeAssistant
 from pytest_homeassistant.common import MockConfigEntry
 
-from custom_components.presence_arrival.api import PresenceArrivalStatus
-
 HOST = "192.0.2.10"  # a documentation address (RFC 5737): never a real device
-DEVICE_ID = "demo-0001"
-STATUS = PresenceArrivalStatus(device_id=DEVICE_ID, name="Demo", value=21.5)
+HOME_LAT, HOME_LON = 51.0, 0.2  # the house, for the tests
+ALEX_MAC = "aa:bb:cc:00:00:01"
+ALEX_HOSTNAME = "alexs-phone"
+SAM_MAC = "aa:bb:cc:00:00:02"
 
 
 async def setup_integration(hass: HomeAssistant, entry: MockConfigEntry) -> None:

@@ -4,6 +4,7 @@ Plain-Python logic, no Home Assistant. Residents drive, cycle or walk straight h
 from a phone that reports its GPS; the harness answers each travel-time ask the way a service would.
 """
 
+import json
 from datetime import datetime, timedelta
 
 import pytest
@@ -407,3 +408,43 @@ def test_a_phone_going_stale_mid_Journey_cuts_it_rather_than_arriving() -> None:
     s.j.update(s.now, "home", {"Alex": stale})
     assert s.journey("Alex") is None
     assert s.last("Alex").out == "cut"
+
+
+def test_a_Journey_survives_being_dumped_and_loaded() -> None:
+    s = Street()
+    s.drive("Alex", 30, 40)
+    s.tick(6)
+    saved = json.loads(json.dumps(s.j.dump()))  # through JSON, as storage does
+
+    again = Street(journeys=Journeys(HOME))
+    again.j.load(saved)
+    again.now = s.now
+    assert again.journey("Alex") == s.journey("Alex")
+    assert again.j.dump() == s.j.dump()
+    # The timers kept: both ask at the same minute from here on.
+    s.drive("Alex", s.km["Alex"], 40)
+    again.drive("Alex", s.km["Alex"], 40)
+    s.tick(20)
+    again.tick(20)
+    assert [w for w, _ in again.asks] == [w for w, _ in s.asks if w > T0 + timedelta(minutes=6)]
+
+
+def test_the_learning_survives_being_dumped_and_loaded() -> None:
+    records = [JourneyRecord("Alex", "Driving", "arrived", 1.0, 3.0, [50, 60]) for _ in range(25)]
+    j = Journeys(HOME, records=records)
+    again = Journeys(HOME)
+    again.load(json.loads(json.dumps(j.dump())))
+    assert again.records == j.records and again.learned == j.learned and again.learned.ready
+
+
+def test_a_Journey_that_ends_is_reported_with_its_outcome_and_times() -> None:
+    s = Street()
+    s.drive("Alex", 10, 40)
+    ended = []
+    for _ in range(30):
+        s.tick()
+        ended += s.j.ended
+    (only,) = ended
+    assert only.name == "Alex" and only.outcome == "arrived" and only.mode == "Driving"
+    assert only.started < only.ended
+    assert only.error_minutes == s.last("Alex").err
