@@ -213,7 +213,7 @@ class WazeTravelTimeClient:
             routes = await self._calculator.calc_routes(
                 f"{origin[0]},{origin[1]}", f"{destination[0]},{destination[1]}"
             )
-        except WRCTimeoutError:
+        except WRCTimeoutError, httpx.HTTPError:
             raise PresenceArrivalConnectionError("Cannot reach Waze") from None
         except WRCError:
             raise PresenceArrivalDataError("Waze gave no route") from None

@@ -11,6 +11,7 @@ from typing import Any
 from unittest.mock import AsyncMock, patch
 
 import aiohttp
+import httpx
 import pytest
 from homeassistant.core import HomeAssistant
 from homeassistant.helpers.aiohttp_client import async_get_clientsession
@@ -213,6 +214,7 @@ async def test_unreachable_and_unreadable(
     ("error", "expected"),
     [
         (WRCTimeoutError("t"), PresenceArrivalConnectionError),
+        (httpx.ConnectError("c"), PresenceArrivalConnectionError),
         (WRCError("anything"), PresenceArrivalDataError),
     ],
 )
