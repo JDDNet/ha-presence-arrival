@@ -93,6 +93,21 @@ class ServiceBudget:
         self._pending: dict[str, int] = {}
         self._skipped_until: dict[str, datetime] = {}
 
+    def dump(self) -> dict[str, Any]:
+        """What to keep across a restart: today's count and the skips."""
+        return {
+            "day": self._day,
+            "asked": dict(self._asked),
+            "skipped_until": dict(self._skipped_until),
+        }
+
+    def load(self, state: dict[str, Any]) -> None:
+        """Take back what `dump` kept."""
+        self._day = state.get("day")
+        self._asked = dict(state.get("asked", {}))
+        self._skipped_until = dict(state.get("skipped_until", {}))
+        self._pending = {}
+
     def _roll(self, now: datetime) -> None:
         if self._day != now.date():
             self._day = now.date()

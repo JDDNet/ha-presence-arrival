@@ -7,9 +7,17 @@ from typing import Final
 DOMAIN: Final = "presence_arrival"
 LOGGER = logging.getLogger(__package__)
 
-# How often the coordinator polls the device. The integration fixes it: the
-# config flow must not ask for it.
-SCAN_INTERVAL: Final = timedelta(seconds=30)
+# How often the engine runs: it reads the sources, works out who is in and the
+# Journeys, and asks for travel times. The integration fixes it: the config flow
+# must not ask for it.
+SCAN_INTERVAL: Final = timedelta(minutes=1)
+
+# The events the integration fires (both are in the logbook).
+EVENT_ARRIVAL: Final = "presence_arrival_arrival"
+EVENT_JOURNEY_ENDED: Final = "presence_arrival_journey_ended"
+
+# What is kept in the integration's storage across restarts and reloads.
+STORAGE_VERSION: Final = 1
 
 # Keys of the config entry's `data`. Credentials live only here, never in
 # `options` or a subentry. Each service has its own dict.

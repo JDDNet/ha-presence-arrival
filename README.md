@@ -35,11 +35,41 @@ On the entry, select **Add Resident**: pick the person, their Companion app's GP
 
 ## Entities
 
+One device per Resident (named after them) and one **House** device. Entity ids come from the device name; `<name>` is the Resident's.
+
 | Entity | What it shows |
 |---|---|
-| **Value** (sensor) | The value the device reports, read every 30 seconds |
+| `binary_sensor.<name>_in` | In or out: on the network and location combined |
+| `binary_sensor.<name>_on_network` | On the network (Omada, ARP fallback); unavailable when both fail |
+| `sensor.<name>_whereabouts` | Home, On the network, Out, Heading home, Location unknown or Location out of date |
+| `sensor.<name>_estimated_arrival` | On a Journey, else unknown; its `service` attribute says which answered (Google, HERE, Waze, rough) |
+| `sensor.<name>_certainty` | On a Journey, else unknown |
+| `sensor.<name>_travel_mode` | Walking, Cycling or Driving, on a Journey |
+| `sensor.<name>_distance` | km from the Companion tracker's GPS to the house; no Proximity needed |
+| `binary_sensor.house_occupied` | Home or Away, after the minutes before Away and the Presence override |
+| `sensor.house_presence_reason` | Phones or Presence override |
+| `select.house_presence_override` | Auto, Home or Away |
+| `button.house_reset_learning` | Forget the Journeys and learned corrections |
+| `sensor.house_journeys_recorded` | The count; `learning_in_use` says whether the learning is in use yet |
+| `switch.house_dry_run` | On at first setup: everything is worked out and shown, but nothing should act on it yet |
+| `binary_sensor.house_omada_connected`, `binary_sensor.house_opnsense_connected`, `sensor.house_google_requests_today`, `…_here_…`, `…_waze_…` | Diagnostic: source health and requests per service today |
 
-When the device stops answering, its entities show as unavailable until it answers again.
+Each Resident is followed by their Companion app's GPS tracker, never by their `person`.
+
+### Events
+
+Both are in the logbook and never hold a coordinate, MAC or hostname.
+
+- `presence_arrival_arrival`: `resident`, `at`. A Resident became in while the house was Away.
+- `presence_arrival_journey_ended`: `resident`, `outcome` (`arrived`, `dropped` or `cut`), `started`, `ended`, `travel_mode`, `error_minutes` (actual minus Estimated arrival; `arrived` only, else null).
+
+### Restarts and reloads
+
+A Journey in progress, its timers and the learning are kept in the integration's storage, so a restart, or a reload (adding or removing a Resident) loses nothing. The dry run and the Presence override are kept in the entry's options.
+
+### Diagnostics
+
+Keys, controller addresses and IDs, MACs, hostnames, IPs, every coordinate, and the Residents' names and entity ids are redacted ("Resident 1", "Resident 2"). A certificate that changes is flagged as a repair; polling carries on.
 
 ## Removal
 

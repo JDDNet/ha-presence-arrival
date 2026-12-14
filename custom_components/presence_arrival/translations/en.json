@@ -339,15 +339,68 @@
     }
   },
   "entity": {
+    "binary_sensor": {
+      "in": { "name": "In" },
+      "on_network": { "name": "On network" },
+      "occupied": { "name": "Occupied" },
+      "omada_connected": { "name": "Omada connected" },
+      "opnsense_connected": { "name": "OPNsense connected" }
+    },
     "sensor": {
-      "value": {
-        "name": "Value"
+      "whereabouts": {
+        "name": "Whereabouts",
+        "state": {
+          "home": "Home",
+          "on_the_network": "On the network",
+          "out": "Out",
+          "heading_home": "Heading home",
+          "location_unknown": "Location unknown",
+          "location_out_of_date": "Location out of date"
+        }
+      },
+      "estimated_arrival": { "name": "Estimated arrival" },
+      "certainty": { "name": "Certainty" },
+      "travel_mode": {
+        "name": "Travel mode",
+        "state": {
+          "walking": "Walking",
+          "cycling": "Cycling",
+          "driving": "Driving"
+        }
+      },
+      "distance": { "name": "Distance" },
+      "presence_reason": {
+        "name": "Presence reason",
+        "state": {
+          "phones": "Phones",
+          "presence_override": "Presence override"
+        }
+      },
+      "journeys_recorded": { "name": "Journeys recorded" },
+      "google_requests_today": { "name": "Google requests today" },
+      "here_requests_today": { "name": "HERE requests today" },
+      "waze_requests_today": { "name": "Waze requests today" }
+    },
+    "select": {
+      "presence_override": {
+        "name": "Presence override",
+        "state": {
+          "auto": "Auto",
+          "home": "Home",
+          "away": "Away"
+        }
       }
+    },
+    "button": {
+      "reset_learning": { "name": "Reset learning" }
+    },
+    "switch": {
+      "dry_run": { "name": "Dry run" }
     }
   },
   "exceptions": {
-    "update_failed": {
-      "message": "Could not read the device: {error}"
+    "source_failed": {
+      "message": "Could not read {service}"
     }
   }
 }

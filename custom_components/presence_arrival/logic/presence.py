@@ -7,7 +7,9 @@ location counts as in. When the network can't be read, location alone decides.
 
 from dataclasses import dataclass
 from datetime import datetime, timedelta
-from typing import Literal
+from typing import Any, Literal
+
+from . import state
 
 LOCATION_MAX_AGE = timedelta(hours=2)
 
@@ -110,6 +112,14 @@ class HouseTracker:
     def __init__(self, minutes_before_away: int) -> None:
         self._wait = timedelta(minutes=minutes_before_away)
         self._all_out_since: datetime | None = None
+
+    def dump(self) -> dict[str, Any]:
+        """What to keep across a restart: since when everyone has been out."""
+        return state.encode({"all_out_since": self._all_out_since})
+
+    def load(self, saved: dict[str, Any]) -> None:
+        """Take back what `dump` kept."""
+        self._all_out_since = state.decode(saved).get("all_out_since")
 
     def update(
         self,

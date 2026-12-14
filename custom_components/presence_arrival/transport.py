@@ -68,6 +68,7 @@ class SecureTransport:
         known_fingerprint: str | None = None,
         pin_fingerprint: bool = False,
         fingerprint_reader: FingerprintReader = read_fingerprint,
+        ssl_context: ssl.SSLContext | None = None,
     ) -> None:
         """Talk to `host` over HTTPS through `session`.
 
@@ -87,6 +88,9 @@ class SecureTransport:
         self._session = session
         self._verify_ssl = verify_ssl
         self._read_fingerprint = fingerprint_reader
+        # The handshake's context: the caller passes Home Assistant's (certifi's CAs);
+        # without one, the system's.
+        self._context = ssl_context or (_VERIFIED if verify_ssl else _UNVERIFIED)
         self.fingerprint = known_fingerprint
         self.fingerprint_changed = False
         try:
@@ -134,7 +138,7 @@ class SecureTransport:
         credential, is sent. With Check certificate on, an untrusted
         certificate fails here. `self.fingerprint` is left as it is.
         """
-        context = _VERIFIED if self._verify_ssl else _UNVERIFIED
+        context = self._context
         host, port = self.base.host, self.base.port
         try:
             async with asyncio.timeout(TIMEOUT.total):
