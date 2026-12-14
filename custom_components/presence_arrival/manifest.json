@@ -22,5 +22,6 @@
     "here-routing>=1.2.0",
     "pywaze>=1.2.4"
   ],
+  "single_config_entry": true,
   "version": "0.1.0"
 }

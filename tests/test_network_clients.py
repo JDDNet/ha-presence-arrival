@@ -3,15 +3,24 @@
 No live calls: the shared session is mocked, and every address is an RFC 5737 one.
 """
 
+import datetime
 import json
 import logging
-from collections.abc import Callable
+import socket
+import ssl
+from collections.abc import AsyncGenerator, Callable
 from http import HTTPStatus
 from pathlib import Path
+from types import SimpleNamespace
 from typing import Any
 
 import aiohttp
 import pytest
+from aiohttp import web
+from cryptography import x509
+from cryptography.hazmat.primitives import hashes, serialization
+from cryptography.hazmat.primitives.asymmetric import ec
+from cryptography.x509.oid import NameOID
 from homeassistant.core import HomeAssistant
 from homeassistant.helpers.aiohttp_client import async_get_clientsession
 from pytest_homeassistant.test_util.aiohttp import AiohttpClientMocker
@@ -24,6 +33,7 @@ from custom_components.presence_arrival.omada import OmadaClient, OmadaClientEnt
 from custom_components.presence_arrival.opnsense import ArpEntry, OpnsenseClient
 from custom_components.presence_arrival.transport import (
     PresenceArrivalAuthError,
+    PresenceArrivalCertificateError,
     SecureTransport,
 )
 
@@ -66,8 +76,8 @@ def mock_omada(aioclient_mock: AiohttpClientMocker, token: str = "omada_token") 
 async def test_omada_client_mode(hass: HomeAssistant, aioclient_mock: AiohttpClientMocker) -> None:
     mock_omada(aioclient_mock)
     assert await omada(hass).async_get_clients() == [
-        OmadaClientEntry(MAC_A, True),
-        OmadaClientEntry(MAC_B, False),
+        OmadaClientEntry(MAC_A, True, "phone-a"),  # hostName, lower case
+        OmadaClientEntry(MAC_B, False, "phone-b"),
     ]
     methods = [call[0] for call in aioclient_mock.mock_calls]
     assert methods == ["POST", "GET", "GET"]  # token, site list, the client list once
@@ -351,6 +361,144 @@ async def test_a_known_fingerprint_that_differs_is_reported(
     tls = transport(hass, known_fingerprint="aa" * 32, fingerprint_reader=lambda r: "cc" * 32)
     await OpnsenseClient(tls, "k", "s").async_get_arp()
     assert tls.fingerprint_changed
+
+
+# --- A real TLS handshake on 127.0.0.1 ------------------------------------
+
+
+def _self_signed(directory: Path) -> tuple[Path, Path, str]:
+    """A throwaway self-signed certificate for 127.0.0.1; returns cert, key and fingerprint."""
+    key = ec.generate_private_key(ec.SECP256R1())
+    name = x509.Name([x509.NameAttribute(NameOID.COMMON_NAME, "127.0.0.1")])
+    now = datetime.datetime.now(datetime.UTC)
+    cert = (
+        x509.CertificateBuilder()
+        .subject_name(name)
+        .issuer_name(name)
+        .public_key(key.public_key())
+        .serial_number(x509.random_serial_number())
+        .not_valid_before(now - datetime.timedelta(days=1))
+        .not_valid_after(now + datetime.timedelta(days=1))
+        .sign(key, hashes.SHA256())
+    )
+    cert_path, key_path = directory / "cert.pem", directory / "key.pem"
+    cert_path.write_bytes(cert.public_bytes(serialization.Encoding.PEM))
+    key_path.write_bytes(
+        key.private_bytes(
+            serialization.Encoding.PEM,
+            serialization.PrivateFormat.PKCS8,
+            serialization.NoEncryption(),
+        )
+    )
+    return cert_path, key_path, cert.fingerprint(hashes.SHA256()).hex()
+
+
+@pytest.fixture
+async def tls_server(socket_enabled: None, tmp_path: Path) -> AsyncGenerator[SimpleNamespace]:
+    """An HTTPS server on 127.0.0.1 that counts the requests that reach it."""
+    cert_path, key_path, fingerprint = _self_signed(tmp_path)
+    context = ssl.create_default_context(ssl.Purpose.CLIENT_AUTH)
+    context.load_cert_chain(cert_path, key_path)
+    seen: list[str | None] = []
+
+    async def handler(request: web.Request) -> web.Response:
+        seen.append(request.headers.get("Authorization"))
+        return web.json_response({"ok": True})
+
+    app = web.Application()
+    app.router.add_get("/api", handler)
+    runner = web.AppRunner(app)
+    await runner.setup()
+    site = web.TCPSite(runner, "127.0.0.1", 0, ssl_context=context)
+    await site.start()
+    port = site._server.sockets[0].getsockname()[1]
+    async with aiohttp.ClientSession() as session:
+        yield SimpleNamespace(port=port, fingerprint=fingerprint, seen=seen, session=session)
+    await runner.cleanup()
+
+
+async def test_a_pinned_request_refuses_another_certificate_before_sending(
+    tls_server: SimpleNamespace,
+) -> None:
+    """Reauth and Reconfigure: a credential never goes over a certificate other than the saved one."""
+    tls = SecureTransport(
+        "127.0.0.1",
+        tls_server.session,
+        port=tls_server.port,
+        verify_ssl=False,
+        known_fingerprint="ab" * 32,
+        pin_fingerprint=True,
+    )
+    with pytest.raises(PresenceArrivalCertificateError):
+        await tls.request_json("GET", "/api", headers={"Authorization": "Bearer new-key"})
+    assert tls_server.seen == []  # the request, and its key, never reached the server
+    assert tls.fingerprint == "ab" * 32  # nothing new is recorded
+
+
+async def test_a_pinned_request_goes_through_on_the_saved_certificate(
+    tls_server: SimpleNamespace,
+) -> None:
+    tls = SecureTransport(
+        "127.0.0.1",
+        tls_server.session,
+        port=tls_server.port,
+        verify_ssl=True,  # the pin, not the CA, is what is trusted here
+        known_fingerprint=tls_server.fingerprint,
+        pin_fingerprint=True,
+    )
+    assert await tls.request_json("GET", "/api", headers={"Authorization": "k"}) == {"ok": True}
+    assert tls_server.seen == ["k"]
+
+
+async def test_a_pin_without_a_fingerprint_is_refused(tls_server: SimpleNamespace) -> None:
+    """No saved fingerprint cannot count as a match."""
+    with pytest.raises(ValueError):
+        SecureTransport("127.0.0.1", tls_server.session, port=tls_server.port, pin_fingerprint=True)
+
+
+async def test_the_fingerprint_is_read_by_a_bare_handshake(tls_server: SimpleNamespace) -> None:
+    """The certificate is read without any HTTP request, so without any credential."""
+    tls = SecureTransport("127.0.0.1", tls_server.session, port=tls_server.port, verify_ssl=False)
+    assert await tls.async_read_fingerprint() == tls_server.fingerprint
+    assert tls_server.seen == []
+    assert tls.fingerprint is None  # reading is not trusting
+
+
+async def test_the_handshake_checks_the_ca_when_asked(tls_server: SimpleNamespace) -> None:
+    """With Check certificate on, a self-signed certificate is not read at all."""
+    tls = SecureTransport("127.0.0.1", tls_server.session, port=tls_server.port)
+    with pytest.raises(PresenceArrivalConnectionError):
+        await tls.async_read_fingerprint()
+
+
+async def test_the_handshake_reports_an_unreachable_host(
+    socket_enabled: None, tls_server: SimpleNamespace
+) -> None:
+    with socket.socket() as spare:
+        spare.bind(("127.0.0.1", 0))
+        closed_port = spare.getsockname()[1]
+    tls = SecureTransport("127.0.0.1", tls_server.session, port=closed_port, verify_ssl=False)
+    with pytest.raises(PresenceArrivalConnectionError):
+        await tls.async_read_fingerprint()
+
+
+async def test_polling_flags_a_changed_certificate_and_carries_on(
+    tls_server: SimpleNamespace, caplog: pytest.LogCaptureFixture
+) -> None:
+    """Outside the setup screens a new certificate is reported, never blocking (#121)."""
+    tls = SecureTransport(
+        "127.0.0.1",
+        tls_server.session,
+        port=tls_server.port,
+        verify_ssl=False,
+        known_fingerprint="ab" * 32,
+    )
+    with caplog.at_level(logging.WARNING):
+        await tls.async_check_certificate()
+    assert tls.fingerprint_changed
+    assert tls.fingerprint == tls_server.fingerprint
+    assert "certificate has changed" in caplog.text
+    assert await tls.request_json("GET", "/api") == {"ok": True}
 
 
 # --- Logs ----------------------------------------------------------------

@@ -10,7 +10,22 @@ from homeassistant.core import HomeAssistant
 from .coordinator import PresenceArrivalConfigEntry
 
 # Keys whose values never leave the home: addresses, serial numbers, credentials.
-TO_REDACT = {CONF_HOST, "device_id"}
+TO_REDACT = {
+    CONF_HOST,
+    "device_id",
+    "port",
+    "latitude",
+    "longitude",
+    "controller_id",
+    "site",
+    "api_key",
+    "api_secret",
+    "client_id",
+    "client_secret",
+    "google_api_key",
+    "here_api_key",
+    "fingerprint",
+}
 
 
 async def async_get_config_entry_diagnostics(

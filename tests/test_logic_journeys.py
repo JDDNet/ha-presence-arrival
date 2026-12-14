@@ -93,42 +93,42 @@ class Street:
 
 def test_a_Journey_starts_when_a_Resident_heads_home_while_the_house_is_Away() -> None:
     s = Street()
-    s.drive("Jacob", 30, 40)
+    s.drive("Alex", 30, 40)
     s.tick(2)
-    assert s.journey("Jacob") is not None
+    assert s.journey("Alex") is not None
 
 
 def test_no_Journey_while_the_house_is_Home() -> None:
     s = Street()
     s.house = "home"
-    s.drive("Jacob", 30, 40)
+    s.drive("Alex", 30, 40)
     s.tick(5)
-    assert s.journey("Jacob") is None
+    assert s.journey("Alex") is None
 
 
 def test_no_Journey_for_a_Resident_heading_away() -> None:
     s = Street()
-    s.drive("Jacob", 30, -40)
+    s.drive("Alex", 30, -40)
     s.tick(5)
-    assert s.journey("Jacob") is None
+    assert s.journey("Alex") is None
 
 
 def test_a_Journey_is_asked_about_at_once_on_its_start() -> None:
     s = Street()
-    s.drive("Jacob", 30, 40)
+    s.drive("Alex", 30, 40)
     s.tick(2)
     when, ask = s.asks[0]
     assert when == T0 + timedelta(minutes=2)  # the first minute with two fixes, so a direction
-    assert ask.name == "Jacob" and ask.mode == "Driving"
+    assert ask.name == "Alex" and ask.mode == "Driving"
     assert ask.services == ["google", "here", "waze"]
     assert ask.lat == pytest.approx(HOME[0] + 28.67 / KM_PER_DEGREE, abs=1e-3)
 
 
 def test_distance_and_direction_come_from_the_GPS_and_the_home_zone() -> None:
     s = Street()
-    s.drive("Jacob", 30, 40)
+    s.drive("Alex", 30, 40)
     s.tick(2)
-    view = s.journey("Jacob")
+    view = s.journey("Alex")
     assert view.km == pytest.approx(28.67, abs=0.05)  # 30 km less two minutes at 40 km/h
     assert view.direction == "towards"
 
@@ -152,37 +152,37 @@ def test_travel_mode_from_the_approach_when_the_GPS_gives_no_speed() -> None:
 
 def test_a_drive_home_arrives_close_to_the_Estimated_arrival() -> None:
     s = Street()
-    s.drive("Jacob", 30, 40)  # 45 minutes
+    s.drive("Alex", 30, 40)  # 45 minutes
     s.tick(60)
-    rec = s.last("Jacob")
+    rec = s.last("Alex")
     assert rec.out == "arrived" and rec.mode == "Driving"
     assert rec.err is not None and abs(rec.err) <= 2
-    assert s.journey("Jacob") is None
+    assert s.journey("Alex") is None
 
 
 def test_walking_home_is_never_asked_of_Waze() -> None:
     s = Street()
-    s.drive("Clara", 2, 5)
+    s.drive("Sam", 2, 5)
     s.tick(40)
-    assert s.last("Clara").mode == "Walking"
+    assert s.last("Sam").mode == "Walking"
     assert all(ask.services == ["google", "here"] for _, ask in s.asks)
 
 
 def test_Certainty_builds_as_the_Journey_goes_on() -> None:
     s = Street()
-    s.drive("Jacob", 60, 40)
+    s.drive("Alex", 60, 40)
     s.tick(2)
-    early = s.journey("Jacob").certainty
+    early = s.journey("Alex").certainty
     s.tick(12)
-    late = s.journey("Jacob").certainty
+    late = s.journey("Alex").certainty
     assert early <= 40 < 70 <= late
 
 
 def test_the_service_in_use_and_the_Estimated_arrival_are_shown() -> None:
     s = Street(answer="here")
-    s.drive("Jacob", 30, 40)
+    s.drive("Alex", 30, 40)
     s.tick(3)
-    view = s.journey("Jacob")
+    view = s.journey("Alex")
     assert view.service == "here"
     # asked at minute 2, 28.67 km out: 43 minutes at 40 km/h
     assert abs(view.estimated_arrival - (T0 + timedelta(minutes=45))) < timedelta(minutes=1)
@@ -190,22 +190,22 @@ def test_the_service_in_use_and_the_Estimated_arrival_are_shown() -> None:
 
 def test_a_drive_past_is_dropped() -> None:
     s = Street()
-    s.drive("Jacob", 30, 40)
+    s.drive("Alex", 30, 40)
     s.tick(25)
-    assert s.journey("Jacob").certainty >= 70
-    s.kmh["Jacob"] = -40  # turns and drives away
+    assert s.journey("Alex").certainty >= 70
+    s.kmh["Alex"] = -40  # turns and drives away
     s.tick(30)
-    assert s.last("Jacob").out == "dropped"
-    assert s.journey("Jacob") is None
+    assert s.last("Alex").out == "dropped"
+    assert s.journey("Alex") is None
 
 
 def test_a_Journey_is_cut_when_the_house_is_Home_again() -> None:
     s = Street()
-    s.drive("Jacob", 30, 40)
+    s.drive("Alex", 30, 40)
     s.tick(5)
     s.house = "home"  # somebody else got in
     s.tick(1)
-    assert s.last("Jacob").out == "cut"
+    assert s.last("Alex").out == "cut"
 
 
 # --- travel-time services ---
@@ -214,7 +214,7 @@ def test_a_Journey_is_cut_when_the_house_is_Home_again() -> None:
 def test_a_failing_service_is_skipped_for_30_minutes() -> None:
     s = Street(answer="here")
     s.fixed_seconds = 600  # 10 minutes to arrival, so an ask every 2 minutes
-    s.drive("Jacob", 100, 40)
+    s.drive("Alex", 100, 40)
     s.tick(40)
     first = s.asks[0][0]
     assert s.asks[0][1].services == ["google", "here", "waze"]  # google failed at `first`
@@ -227,15 +227,15 @@ def test_a_failing_service_is_skipped_for_30_minutes() -> None:
 
 def test_when_every_service_fails_the_rough_estimate_caps_Certainty() -> None:
     s = Street(answer=None)
-    s.drive("Jacob", 30, 40)
+    s.drive("Alex", 30, 40)
     s.tick(20)
-    view = s.journey("Jacob")
+    view = s.journey("Alex")
     assert view.service == "rough"
     assert view.certainty <= 70
     # every service fails, so the rough estimate answers: 30 km at 40 km/h from 08:00 is 08:45
     assert abs(view.estimated_arrival - datetime(2026, 12, 7, 8, 45)) < timedelta(minutes=1)
     s.tick(40)
-    assert s.last("Jacob").out == "arrived"
+    assert s.last("Alex").out == "arrived"
 
 
 def test_a_service_over_its_daily_cap_is_not_asked() -> None:
@@ -243,7 +243,7 @@ def test_a_service_over_its_daily_cap_is_not_asked() -> None:
     for _ in range(250):
         journeys.budget.record("google", True, T0)
     s = Street(journeys=journeys)
-    s.drive("Jacob", 30, 40)
+    s.drive("Alex", 30, 40)
     s.tick(3)
     assert all(a.services == ["here", "waze"] for _, a in s.asks)
 
@@ -253,8 +253,8 @@ def test_two_Residents_starting_together_at_cap_minus_one_share_the_last_google_
     for _ in range(249):
         journeys.budget.record("google", True, T0)
     s = Street(journeys=journeys)
-    s.drive("Clara", 8, 40)
-    s.drive("Jacob", 8, 40)
+    s.drive("Sam", 8, 40)
+    s.drive("Alex", 8, 40)
     s.tick(2)
     first = [a for t, a in s.asks if t == T0 + timedelta(minutes=2)]
     assert len(first) == 2
@@ -268,7 +268,7 @@ def test_the_caps_start_again_on_a_new_day() -> None:
         journeys.budget.record("google", True, T0)
     s = Street(journeys=journeys)
     s.now = T0 + timedelta(days=1)
-    s.drive("Jacob", 30, 40)
+    s.drive("Alex", 30, 40)
     s.tick(3)
     assert s.asks[0][1].services[0] == "google"
 
@@ -277,23 +277,23 @@ def test_the_caps_start_again_on_a_new_day() -> None:
 
 
 def test_every_Resident_on_a_Journey_is_asked_on_their_own_gap() -> None:
-    """Clara walking 2 km (24 min) and Jacob driving 8 km (12 min) are both asked, each on their own gap."""
+    """Sam walking 2 km (24 min) and Alex driving 8 km (12 min) are both asked, each on their own gap."""
     s = Street()
-    s.drive("Clara", 2, 5)
-    s.drive("Jacob", 8, 40)
+    s.drive("Sam", 2, 5)
+    s.drive("Alex", 8, 40)
     s.fixed_seconds = None
     s.tick(25)
-    clara = [t for t, a in s.asks if a.name == "Clara"]
-    jacob = [t for t, a in s.asks if a.name == "Jacob"]
-    assert clara and jacob
+    sam = [t for t, a in s.asks if a.name == "Sam"]
+    alex = [t for t, a in s.asks if a.name == "Alex"]
+    assert sam and alex
     first = T0 + timedelta(minutes=2)
-    assert clara[0] == jacob[0] == first  # both at once on their start
-    # At the first ask Jacob has 10 minutes to arrival and Clara 22: their gaps are 2 and 4.4 minutes,
+    assert sam[0] == alex[0] == first  # both at once on their start
+    # At the first ask Alex has 10 minutes to arrival and Sam 22: their gaps are 2 and 4.4 minutes,
     # and the engine runs once a minute.
-    assert jacob[1] - jacob[0] == timedelta(minutes=2)
-    assert clara[1] - clara[0] == timedelta(minutes=5)
-    cutoff = T0 + timedelta(minutes=10)  # Jacob is nearly in, so asked about more often
-    assert len([t for t in jacob if t <= cutoff]) > len([t for t in clara if t <= cutoff])
+    assert alex[1] - alex[0] == timedelta(minutes=2)
+    assert sam[1] - sam[0] == timedelta(minutes=5)
+    cutoff = T0 + timedelta(minutes=10)  # Alex is nearly in, so asked about more often
+    assert len([t for t in alex if t <= cutoff]) > len([t for t in sam if t <= cutoff])
 
 
 def test_the_gap_is_a_fifth_of_the_time_to_arrival_between_2_and_30_minutes() -> None:
@@ -314,7 +314,7 @@ def test_the_next_ask_comes_one_gap_after_the_last(
 ) -> None:
     s = Street()
     s.fixed_seconds = minutes_to_arrival * 60  # the service says this, every time
-    s.drive("Jacob", 100, 40)
+    s.drive("Alex", 100, 40)
     s.tick(minutes_to_arrival + 5)
     times = [t for t, _ in s.asks]
     assert times[1] - times[0] == timedelta(minutes=gap_minutes)
@@ -323,10 +323,10 @@ def test_the_next_ask_comes_one_gap_after_the_last(
 def test_an_early_ask_when_the_Travel_mode_changes() -> None:
     s = Street()
     s.fixed_seconds = 150 * 60  # a 30 min gap
-    s.drive("Jacob", 100, 40)
+    s.drive("Alex", 100, 40)
     s.tick(2)
     assert [a.mode for _, a in s.asks] == ["Driving"]
-    s.kmh["Jacob"] = 3  # stops and walks the rest
+    s.kmh["Alex"] = 3  # stops and walks the rest
     s.tick(12)
     times = [t for t, _ in s.asks]
     assert len(s.asks) >= 2
@@ -337,14 +337,14 @@ def test_an_early_ask_when_the_Travel_mode_changes() -> None:
 def test_an_early_ask_when_the_rough_estimate_moves_by_more_than_the_gap() -> None:
     s = Street()
     s.fixed_seconds = 150 * 60  # a 30 min gap, whatever the road
-    s.drive("Jacob", 100, 120)  # far faster than the 40 km/h a car usually does
+    s.drive("Alex", 100, 120)  # far faster than the 40 km/h a car usually does
     s.tick(20)
     times = [t for t, _ in s.asks]
     # The rough arrival comes 2 min earlier for every minute that passes: 30 min moved after 16 min.
     assert times[1] - times[0] < timedelta(minutes=30)
     s2 = Street()
     s2.fixed_seconds = 150 * 60
-    s2.drive("Jacob", 100, 40)  # the usual speed: the rough estimate holds still
+    s2.drive("Alex", 100, 40)  # the usual speed: the rough estimate holds still
     s2.tick(20)
     assert len(s2.asks) == 1
 
@@ -353,34 +353,34 @@ def test_an_early_ask_when_the_rough_estimate_moves_by_more_than_the_gap() -> No
 
 
 def _arrived(err: float) -> JourneyRecord:
-    return JourneyRecord("Jacob", "Driving", "arrived", err, 2, [50])
+    return JourneyRecord("Alex", "Driving", "arrived", err, 2, [50])
 
 
 def test_learning_shifts_the_Estimated_arrival_after_20_Journeys() -> None:
     journeys = Journeys(HOME, records=[_arrived(10)] * 20)
     s = Street(journeys=journeys)
-    s.drive("Jacob", 30, 40)
+    s.drive("Alex", 30, 40)
     s.tick(6)
-    view = s.journey("Jacob")
+    view = s.journey("Alex")
     assert view.estimated_arrival - view.service_estimate == timedelta(minutes=10)
 
 
 def test_nothing_is_learned_before_20_Journeys() -> None:
     journeys = Journeys(HOME, records=[_arrived(10)] * 19)
     s = Street(journeys=journeys)
-    s.drive("Jacob", 30, 40)
+    s.drive("Alex", 30, 40)
     s.tick(6)
-    view = s.journey("Jacob")
+    view = s.journey("Alex")
     assert view.estimated_arrival == view.service_estimate
 
 
 def test_a_finished_Journey_joins_the_record_and_only_the_last_60_are_kept() -> None:
     journeys = Journeys(HOME, records=[_arrived(1)] * 60)
     s = Street(journeys=journeys)
-    s.drive("Jacob", 5, 40)
+    s.drive("Alex", 5, 40)
     s.tick(15)
     assert len(journeys.records) == 60
-    assert journeys.records[-1].who == "Jacob" and journeys.records[-1].out == "arrived"
+    assert journeys.records[-1].who == "Alex" and journeys.records[-1].out == "arrived"
     assert journeys.learned.n == 60
 
 
@@ -398,12 +398,12 @@ def test_settings_default_to_the_documented_limits() -> None:
 
 def test_a_phone_going_stale_mid_Journey_cuts_it_rather_than_arriving() -> None:
     s = Street()
-    s.drive("Jacob", 30, 40)
+    s.drive("Alex", 30, 40)
     s.tick(5)
-    assert s.journey("Jacob") is not None
+    assert s.journey("Alex") is not None
     # the location goes out of date 25 km out: counted as in, so the house turns Home, but not at home
     stale = Reading(is_in=True, at_home=False, lat=HOME[0] + 25 / KM_PER_DEGREE, lon=HOME[1])
     s.now += timedelta(minutes=1)
-    s.j.update(s.now, "home", {"Jacob": stale})
-    assert s.journey("Jacob") is None
-    assert s.last("Jacob").out == "cut"
+    s.j.update(s.now, "home", {"Alex": stale})
+    assert s.journey("Alex") is None
+    assert s.last("Alex").out == "cut"

@@ -5,8 +5,11 @@ package's own errors, and none of their messages (or log lines) holds a key,
 MAC, hostname or IP address: only the kind of failure.
 """
 
+import asyncio
+import contextlib
 import hashlib
 import logging
+import ssl
 from collections.abc import Callable
 from typing import Any
 
@@ -18,12 +21,22 @@ from .api import PresenceArrivalConnectionError, PresenceArrivalDataError, Prese
 _LOGGER = logging.getLogger(__name__)
 TIMEOUT = aiohttp.ClientTimeout(total=10)
 
+# Built once at import, off the event loop: loading the CA store is blocking I/O.
+_VERIFIED = ssl.create_default_context()
+_UNVERIFIED = ssl.create_default_context()
+_UNVERIFIED.check_hostname = False
+_UNVERIFIED.verify_mode = ssl.CERT_NONE
+
 # Reads the SHA-256 fingerprint of the certificate a response came over, or None.
 FingerprintReader = Callable[[aiohttp.ClientResponse], str | None]
 
 
 class PresenceArrivalAuthError(PresenceArrivalError):
     """The controller refused the credential (a bad or revoked key, secret or token)."""
+
+
+class PresenceArrivalCertificateError(PresenceArrivalConnectionError):
+    """A pinned request met a certificate other than the saved one; nothing was sent."""
 
 
 def read_fingerprint(response: aiohttp.ClientResponse) -> str | None:
@@ -38,8 +51,11 @@ def read_fingerprint(response: aiohttp.ClientResponse) -> str | None:
 class SecureTransport:
     """HTTPS only, with optional certificate checking and a recorded fingerprint.
 
-    A changed fingerprint is reported (`fingerprint_changed`, one warning) and
-    never blocks a request: the owner decides whether to trust the new one.
+    Unpinned (polling), a changed fingerprint is reported (`fingerprint_changed`,
+    one warning) and never blocks a request: the owner decides whether to trust
+    the new one. `async_check_certificate` reads it by handshake; the read from
+    a response is best effort, as aiohttp often releases the connection first.
+    Pinned (the setup screens), any other certificate is refused.
     """
 
     def __init__(
@@ -50,9 +66,24 @@ class SecureTransport:
         port: int | None = None,
         verify_ssl: bool = True,
         known_fingerprint: str | None = None,
+        pin_fingerprint: bool = False,
         fingerprint_reader: FingerprintReader = read_fingerprint,
     ) -> None:
-        """Talk to `host` over HTTPS through `session`."""
+        """Talk to `host` over HTTPS through `session`.
+
+        With `pin_fingerprint`, every request refuses, in the TLS handshake and
+        so before anything is sent, a certificate other than `known_fingerprint`.
+        The setup screens use it so that a credential goes only to the
+        certificate they read and save; polling does not, so a changed
+        certificate is reported and never stops the source.
+        """
+        if pin_fingerprint and not known_fingerprint:
+            raise ValueError("A pin needs a known fingerprint")
+        self._ssl: bool | aiohttp.Fingerprint | None = None if verify_ssl else False
+        if pin_fingerprint and known_fingerprint:
+            # The exact certificate, which the handshake read already checked
+            # against the CAs when Check certificate is on.
+            self._ssl = aiohttp.Fingerprint(bytes.fromhex(known_fingerprint))
         self._session = session
         self._verify_ssl = verify_ssl
         self._read_fingerprint = fingerprint_reader
@@ -76,7 +107,7 @@ class SecureTransport:
                 method,
                 url,
                 timeout=TIMEOUT,
-                ssl=None if self._verify_ssl else False,
+                ssl=self._ssl,
                 **kwargs,
             ) as response:
                 self._note_fingerprint(response)
@@ -86,6 +117,8 @@ class SecureTransport:
                 return await response.json(content_type=None)
         except PresenceArrivalError:
             raise
+        except aiohttp.ServerFingerprintMismatch as err:
+            raise PresenceArrivalCertificateError("The certificate has changed") from err
         except (aiohttp.ClientError, TimeoutError) as err:
             # Not str(err): aiohttp puts the URL, so the host, in it.
             raise PresenceArrivalConnectionError(
@@ -94,10 +127,45 @@ class SecureTransport:
         except ValueError as err:
             raise PresenceArrivalDataError("The reply is not JSON") from err
 
+    async def async_read_fingerprint(self) -> str:
+        """Return the fingerprint of the certificate the host presents now.
+
+        A bare TLS handshake and nothing more: no HTTP request, so no
+        credential, is sent. With Check certificate on, an untrusted
+        certificate fails here. `self.fingerprint` is left as it is.
+        """
+        context = _VERIFIED if self._verify_ssl else _UNVERIFIED
+        host, port = self.base.host, self.base.port
+        try:
+            async with asyncio.timeout(TIMEOUT.total):
+                _, writer = await asyncio.open_connection(
+                    host, port, ssl=context, server_hostname=host
+                )
+        except (OSError, TimeoutError) as err:  # ssl.SSLError is an OSError
+            raise PresenceArrivalConnectionError(
+                f"Cannot reach the controller ({type(err).__name__})"
+            ) from err
+        try:
+            ssl_object = writer.get_extra_info("ssl_object")
+            der = ssl_object.getpeercert(binary_form=True) if ssl_object else None
+        finally:
+            writer.close()
+            with contextlib.suppress(OSError):
+                await writer.wait_closed()
+        if not der:
+            raise PresenceArrivalConnectionError("The controller sent no certificate")
+        return hashlib.sha256(der).hexdigest()
+
+    async def async_check_certificate(self) -> None:
+        """Read the certificate by handshake and record it; flag a change, never block."""
+        self._note_seen(await self.async_read_fingerprint())
+
     def _note_fingerprint(self, response: aiohttp.ClientResponse) -> None:
         seen = self._read_fingerprint(response)
-        if seen is None:
-            return
+        if seen is not None:
+            self._note_seen(seen)
+
+    def _note_seen(self, seen: str) -> None:
         if self.fingerprint is not None and seen != self.fingerprint:
             self.fingerprint_changed = True
             _LOGGER.warning("The controller's certificate has changed")
