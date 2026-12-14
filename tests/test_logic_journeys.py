@@ -447,4 +447,8 @@ def test_a_Journey_that_ends_is_reported_with_its_outcome_and_times() -> None:
     (only,) = ended
     assert only.name == "Alex" and only.outcome == "arrived" and only.mode == "Driving"
     assert only.started < only.ended
-    assert only.error_minutes == s.last("Alex").err
+    # Asked at 08:02 from 8.667 km at 40 km/h: 13 minutes, so an Estimated arrival of 08:15, and
+    # Alex is in at 08:15 (0.667 km a minute): no error, with no learning yet to shift it.
+    assert only.started == T0 + timedelta(minutes=2)
+    assert only.ended == T0 + timedelta(minutes=15)
+    assert only.error_minutes == 0.0

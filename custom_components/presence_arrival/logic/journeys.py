@@ -367,7 +367,10 @@ class Journeys:
             under=under if arrived else None,
             cs=j.cs,
         )
-        self.ended.append(JourneyEnded(name, close, record.mode, j.t0, now, record.err))
+        shown_err = (
+            round((now - j.est).total_seconds() / 60, 1) if arrived and j.est and j.ests else None
+        )
+        self.ended.append(JourneyEnded(name, close, record.mode, j.t0, now, shown_err))
         t.journey = None
         t.ask_at = t.ask_mode = t.ask_rough = t.next_ask = None
         if close == "dropped":

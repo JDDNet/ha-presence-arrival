@@ -1,6 +1,6 @@
 """Journeys, events, storage and reloads, driven through Home Assistant with a made-up drive home."""
 
-from datetime import timedelta
+from datetime import UTC, timedelta
 from types import SimpleNamespace
 
 from freezegun.api import FrozenDateTimeFactory
@@ -77,14 +77,17 @@ async def test_a_Resident_heading_home_gets_an_Estimated_arrival_and_Certainty(
     mock_config_entry: MockConfigEntry,
 ) -> None:
     """On a Journey the arrival, Certainty and Travel mode show; the service that answered too."""
+    started = freezer().replace(microsecond=0)
     await heading_home(hass, freezer, mock_config_entry, mock_world)
     assert hass.states.get("binary_sensor.house_occupied").state == "off"
     arrival = hass.states.get("sensor.alex_estimated_arrival")
-    assert arrival.state not in ("unknown", "unavailable")
-    assert int(hass.states.get("sensor.alex_certainty").state) >= 0
+    # The one ask is made 10 minutes into the drive, and the mock answers 1800 s: 40 minutes in.
+    assert arrival.state == (started + timedelta(minutes=40)).replace(tzinfo=UTC).isoformat()
+    # Certainty after 14 minutes of steady approach at one estimate, worked out by the scoring rules
+    assert hass.states.get("sensor.alex_certainty").state == "56"
     assert arrival.attributes["service"] == "google"
     assert hass.states.get("sensor.alex_travel_mode").state == "driving"
-    assert hass.states.get("sensor.house_google_requests_today").state != "0"
+    assert hass.states.get("sensor.house_google_requests_today").state == "1"
     assert hass.states.get("sensor.alex_whereabouts").state == "heading_home"
 
 
@@ -184,7 +187,8 @@ async def test_an_Arrival_and_the_end_of_a_Journey_are_events_without_places(
     assert event.data["resident"] == "Alex"
     assert event.data["outcome"] == "arrived"
     assert event.data["travel_mode"] == "Driving"
-    assert isinstance(event.data["error_minutes"], float)
+    # Arrived 15 minutes into the drive, for an Estimated arrival 40 minutes in: 25 early.
+    assert event.data["error_minutes"] == -25.0
     assert hass.states.get("sensor.alex_whereabouts").state == "home"
     assert hass.states.get("binary_sensor.house_occupied").state == "on"
 

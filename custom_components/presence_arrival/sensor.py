@@ -8,6 +8,7 @@ from typing import Any
 from homeassistant.components.sensor import (
     SensorDeviceClass,
     SensorEntity,
+    RestoreSensor,
     SensorEntityDescription,
     SensorStateClass,
 )
@@ -35,6 +36,7 @@ class ResidentSensorDescription(SensorEntityDescription):
     """A Resident's sensor, and how it reads its value from their data."""
 
     value_fn: Callable[[ResidentData], Any]
+    keep_last: bool = False  # while its source can't be read, show the last value it had
 
 
 @dataclass(frozen=True, kw_only=True)
@@ -84,6 +86,7 @@ RESIDENT_SENSORS: tuple[ResidentSensorDescription, ...] = (
         native_unit_of_measurement=UnitOfLength.KILOMETERS,
         state_class=SensorStateClass.MEASUREMENT,
         suggested_display_precision=1,
+        keep_last=True,
         value_fn=lambda res: res.distance_km,
     ),
 )
@@ -134,7 +137,7 @@ async def async_setup_entry(
         )
 
 
-class ResidentSensor(PresenceArrivalEntity, SensorEntity):
+class ResidentSensor(PresenceArrivalEntity, RestoreSensor):
     """A Resident's sensor, described by its entity description."""
 
     entity_description: ResidentSensorDescription
@@ -149,11 +152,23 @@ class ResidentSensor(PresenceArrivalEntity, SensorEntity):
         """Read `description`'s value from the Resident's data."""
         super().__init__(coordinator, entry, description.key, subentry_id)
         self.entity_description = description
+        self._last_value: str | int | float | datetime | None = None
+
+    async def async_added_to_hass(self) -> None:
+        """Pick up the value this sensor had before Home Assistant last stopped."""
+        await super().async_added_to_hass()
+        if self.entity_description.keep_last and (data := await self.async_get_last_sensor_data()):
+            self._last_value = data.native_value
 
     @property
     def native_value(self) -> str | int | float | datetime | None:
-        """The value from the latest run of the engine."""
-        return self.entity_description.value_fn(self.resident)
+        """The value from the latest run of the engine, else (if kept) the last one it had."""
+        value = self.entity_description.value_fn(self.resident)
+        if value is None and self.entity_description.keep_last:
+            return self._last_value
+        if value is not None and self.entity_description.keep_last:
+            self._last_value = value
+        return value
 
     @property
     def extra_state_attributes(self) -> dict[str, Any] | None:

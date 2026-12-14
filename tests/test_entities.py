@@ -4,10 +4,10 @@ from types import SimpleNamespace
 
 from homeassistant.config_entries import ConfigEntryState
 from homeassistant.const import STATE_OFF, STATE_ON, STATE_UNAVAILABLE, STATE_UNKNOWN
-from homeassistant.core import HomeAssistant
+from homeassistant.core import HomeAssistant, State
 from homeassistant.helpers import device_registry as dr
 from homeassistant.helpers import entity_registry as er
-from pytest_homeassistant.common import MockConfigEntry
+from pytest_homeassistant.common import MockConfigEntry, mock_restore_cache_with_extra_data
 
 from custom_components.presence_arrival.const import DOMAIN
 
@@ -128,3 +128,27 @@ async def test_the_presence_override_decides_the_house(
     )
     assert hass.states.get("binary_sensor.house_occupied").state == STATE_OFF
     assert hass.states.get("sensor.house_presence_reason").state == "presence_override"
+
+
+async def test_a_sensor_restores_its_last_value_while_its_source_cannot_be_read(
+    hass: HomeAssistant, mock_world: SimpleNamespace, mock_config_entry: MockConfigEntry
+) -> None:
+    """With Omada failing and no location from the phone, Alex's distance is what it last was."""
+    from custom_components.presence_arrival.api import PresenceArrivalConnectionError
+
+    mock_restore_cache_with_extra_data(
+        hass,
+        [
+            (
+                State("sensor.alex_distance", "12.3"),
+                {"native_value": 12.3, "native_unit_of_measurement": "km"},
+            )
+        ],
+    )
+    mock_world.omada.async_get_clients.side_effect = PresenceArrivalConnectionError
+    hass.states.async_set("device_tracker.alex_phone", "not_home")
+    await setup_integration(hass, mock_config_entry)
+
+    assert hass.states.get("binary_sensor.alex_on_network").state == STATE_UNAVAILABLE
+    assert float(hass.states.get("sensor.alex_distance").state) == 12.3
+    assert hass.states.get("sensor.sam_distance").state == STATE_UNKNOWN

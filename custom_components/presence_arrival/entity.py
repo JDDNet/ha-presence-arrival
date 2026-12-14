@@ -1,6 +1,7 @@
 """The base of every Presence & Arrival entity: a Resident's device or the House, data from the engine."""
 
 from homeassistant.helpers.device_registry import DeviceInfo
+from homeassistant.helpers.restore_state import RestoreEntity
 from homeassistant.helpers.update_coordinator import CoordinatorEntity
 
 from .const import DOMAIN
@@ -9,10 +10,11 @@ from .coordinator import PresenceArrivalConfigEntry, PresenceArrivalCoordinator,
 HOUSE = "House"
 
 
-class PresenceArrivalEntity(CoordinatorEntity[PresenceArrivalCoordinator]):
+class PresenceArrivalEntity(CoordinatorEntity[PresenceArrivalCoordinator], RestoreEntity):
     """An entity of the House, or of a Resident when given their subentry's ID.
 
-    Its name comes from translations (translation_key), and its entity ID from its
+    Every entity can restore its last state; a sensor whose source can't be read at startup
+    shows its last value (see `keep_last` in sensor.py). Its name comes from translations (translation_key), and its entity ID from its
     device's name: `<device>_<name>`.
     """
 
