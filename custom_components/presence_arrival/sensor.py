@@ -155,6 +155,14 @@ class ResidentSensor(PresenceArrivalEntity, SensorEntity):
         """The value from the latest run of the engine."""
         return self.entity_description.value_fn(self.resident)
 
+    @property
+    def extra_state_attributes(self) -> dict[str, Any] | None:
+        """Which service answered the Estimated arrival: google, here, waze or rough."""
+        journey = self.resident.journey
+        if self.entity_description.key == "estimated_arrival" and journey is not None:
+            return {"service": journey.service}
+        return None
+
 
 class HouseSensor(PresenceArrivalEntity, SensorEntity):
     """A sensor of the House, described by its entity description."""

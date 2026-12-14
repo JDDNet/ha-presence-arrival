@@ -82,6 +82,7 @@ async def test_a_Resident_heading_home_gets_an_Estimated_arrival_and_Certainty(
     arrival = hass.states.get("sensor.alex_estimated_arrival")
     assert arrival.state not in ("unknown", "unavailable")
     assert int(hass.states.get("sensor.alex_certainty").state) >= 0
+    assert arrival.attributes["service"] == "google"
     assert hass.states.get("sensor.alex_travel_mode").state == "driving"
     assert hass.states.get("sensor.house_google_requests_today").state != "0"
     assert hass.states.get("sensor.alex_whereabouts").state == "heading_home"
