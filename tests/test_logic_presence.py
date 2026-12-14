@@ -162,9 +162,7 @@ def _replay() -> tuple[list[str], list[str], list[bool | None]]:
             location = Location(
                 seg["location"]["state"], now - timedelta(minutes=seg["location"]["age_minutes"])
             )
-            net = [
-                on_network(r, _clients(seg["omada"]), _clients(seg["arp"])) for r in residents
-            ]
+            net = [on_network(r, _clients(seg["omada"]), _clients(seg["arp"])) for r in residents]
             seen.append(net[0])
             ins = [resident_is_in(n, location, now) for n in net]
             states.append(tracker.update(now, ins).house)
@@ -196,7 +194,7 @@ def test_replay_on_the_network_follows_omada_then_arp_then_unknown() -> None:
     _, notes, seen = _replay()
 
     def during(text: str) -> list[bool | None]:
-        return [v for v, n in zip(seen, notes) if text in n]
+        return [v for v, n in zip(seen, notes, strict=True) if text in n]
 
     assert during("Omada controller down") == [True] * 45
     assert during("both unavailable") == [None] * 30
