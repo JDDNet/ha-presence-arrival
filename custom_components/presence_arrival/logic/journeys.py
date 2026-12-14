@@ -388,7 +388,9 @@ class Journeys:
         t.next_ask = now + t.ask_gap
         allowed = self.budget.allowed(now, mode)
         if allowed:
-            self.budget.reserve(allowed[0], now)  # the first one is the one asked; keeps the cap hard
+            self.budget.reserve(
+                allowed[0], now
+            )  # the first one is the one asked; keeps the cap hard
             return Ask(name, mode, t.lat, t.lon, allowed)
         # No service to ask: the rough estimate counts as this ask's answer.
         j.ests = [*j.ests, (now, rough_est, "rough")][-4:]
