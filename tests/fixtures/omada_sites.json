@@ -1,0 +1,1 @@
+{"errorCode": 0, "msg": "Success.", "result": {"totalRows": 2, "currentPage": 1, "currentSize": 100, "data": [{"siteId": "site-0000", "name": "Elsewhere"}, {"siteId": "site-0001", "name": "Home"}]}}

@@ -1,0 +1,1 @@
+{"errorCode": 0, "msg": "Success.", "result": {"totalRows": 2, "currentPage": 1, "currentSize": 100, "data": [{"mac": "00-00-5E-00-53-01", "name": "phone-a", "ip": "192.0.2.21", "active": true}, {"mac": "00-00-5E-00-53-02", "name": "phone-b", "ip": "192.0.2.22", "active": false}]}}

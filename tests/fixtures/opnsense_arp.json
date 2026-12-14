@@ -1,0 +1,1 @@
+{"total": 2, "rowCount": 2, "current": 1, "rows": [{"mac": "00:00:5e:00:53:01", "ip": "192.0.2.21", "intf": "lan", "expired": false, "expires": 1100}, {"mac": "00:00:5e:00:53:02", "ip": "192.0.2.22", "intf": "lan", "expired": true, "expires": 0}]}
