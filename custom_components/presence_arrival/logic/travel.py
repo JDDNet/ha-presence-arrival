@@ -90,12 +90,14 @@ class ServiceBudget:
         self._skip = skip
         self._day: date | None = None
         self._asked: dict[str, int] = {}
+        self._pending: dict[str, int] = {}
         self._skipped_until: dict[str, datetime] = {}
 
     def _roll(self, now: datetime) -> None:
         if self._day != now.date():
             self._day = now.date()
             self._asked = {}
+            self._pending = {}
 
     def asked_today(self, service: str, now: datetime) -> int:
         """How many times the service was asked today."""
@@ -108,15 +110,26 @@ class ServiceBudget:
         return [
             s
             for s in self._services
-            if self._asked.get(s, 0) < self._cap
+            if self._asked.get(s, 0) + self._pending.get(s, 0) < self._cap
             and self._skipped_until.get(s, now) <= now
             and (s != "waze" or mode == "Driving")
         ]
+
+    def reserve(self, service: str, now: datetime) -> None:
+        """Hold one ask of the service for an Ask handed out but not yet answered."""
+        self._roll(now)
+        self._pending[service] = self._pending.get(service, 0) + 1
+
+    def release_pending(self) -> None:
+        """Forget the holds: each update's Asks are answered before the next one."""
+        self._pending = {}
 
     def record(self, service: str, ok: bool, now: datetime) -> None:
         """Count an ask; a failure skips the service for a while."""
         self._roll(now)
         self._asked[service] = self._asked.get(service, 0) + 1
+        if self._pending.get(service, 0) > 0:
+            self._pending[service] -= 1
         if ok:
             self._skipped_until.pop(service, None)
         else:

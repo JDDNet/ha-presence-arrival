@@ -189,6 +189,7 @@ class Journeys:
     def update(self, now: datetime, house: House, readings: dict[str, Reading]) -> list[Ask]:
         """Run for this minute: returns the travel times to ask for, one per Resident due."""
         asks: list[Ask] = []
+        self.budget.release_pending()
         closed: list[JourneyRecord] = []
         for name, reading in readings.items():
             t = self._tracks.setdefault(name, _Track())
@@ -387,6 +388,7 @@ class Journeys:
         t.next_ask = now + t.ask_gap
         allowed = self.budget.allowed(now, mode)
         if allowed:
+            self.budget.reserve(allowed[0], now)  # the first one is the one asked; keeps the cap hard
             return Ask(name, mode, t.lat, t.lon, allowed)
         # No service to ask: the rough estimate counts as this ask's answer.
         j.ests = [*j.ests, (now, rough_est, "rough")][-4:]

@@ -249,6 +249,20 @@ def test_a_service_over_its_daily_cap_is_not_asked() -> None:
     assert all(a.services == ["here", "waze"] for _, a in s.asks)
 
 
+def test_two_Residents_starting_together_at_cap_minus_one_share_the_last_google_ask() -> None:
+    journeys = Journeys(HOME)
+    for _ in range(249):
+        journeys.budget.record("google", True, T0)
+    s = Street(journeys=journeys)
+    s.drive("Clara", 8, 40)
+    s.drive("Jacob", 8, 40)
+    s.tick(2)
+    first = [a for t, a in s.asks if t == T0 + timedelta(minutes=2)]
+    assert len(first) == 2
+    assert sum("google" in a.services for a in first) == 1
+    assert journeys.budget.asked_today("google", s.now) <= 250
+
+
 def test_the_caps_start_again_on_a_new_day() -> None:
     journeys = Journeys(HOME)
     for _ in range(250):
