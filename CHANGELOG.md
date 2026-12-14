@@ -4,7 +4,7 @@ Every release of Presence & Arrival, newest first. Each section is the GitHub re
 
 ## Unreleased
 
-- Adds the setup wizard (Home, Network, Omada, OPNsense, Travel time, each tested; `http://` refused), Add Resident, Configure, Reconfigure, Reauth and repairs for a changed certificate, a rejected credential and an ambiguous hostname. One entry only. Entries made by the wizard are not yet wired to the coordinator and sensors.
+- Adds the setup wizard (Home, Network, Omada, OPNsense, Travel time, each tested; `http://` refused), Add Resident, Configure, Reconfigure, Reauth and repairs for a changed certificate, a rejected credential and an ambiguous hostname. One entry only. Reauth and a Reconfigure that keeps the host check the saved certificate before sending any credential; a new one is refused and raises the changed-certificate repair. A phone picked from Omada's client list keeps its hostname as well as its MAC. Entries made by the wizard are not yet wired to the coordinator and sensors.
 - Decides who is in and whether the house is Home or Away, from the home network and phone location, with a Presence override and a dry run. Its tests replay a reconstruction of the 13 Dec probe log built from ADR 0016's figures, not the original samples.
 - Works out Journeys: when a Resident is heading home, their Travel mode, Estimated arrival (Google, HERE, then Waze, then a rough estimate), Certainty and what past Journeys teach. Every Resident on a Journey is asked about, each on a gap of a fifth of the time to their Estimated arrival (2 to 30 minutes). Not yet shown in any entity.
 

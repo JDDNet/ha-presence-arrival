@@ -42,6 +42,7 @@ from homeassistant.helpers.selector import (
     TextSelectorType,
 )
 
+from . import repairs
 from .api import PresenceArrivalDataError, PresenceArrivalError
 from .const import (
     CONF_ADVANCED,
@@ -135,6 +136,8 @@ async def _probe[T](call: Awaitable[T]) -> tuple[T | None, str | None]:
     """Await `call`; return its result, or the error key of its failure."""
     try:
         return await call, None
+    except CertificateChangedError:
+        return None, "certificate_changed"
     except PresenceArrivalAuthError, TravelTimeAuthError:
         return None, "invalid_auth"
     except TravelTimeApiNotEnabledError:
@@ -149,6 +152,25 @@ async def _probe[T](call: Awaitable[T]) -> tuple[T | None, str | None]:
         # The type only: a traceback could hold a URL with a key in it.
         LOGGER.error("Unexpected error while testing a service (%s)", type(err).__name__)
         return None, "unknown"
+
+
+class CertificateChangedError(PresenceArrivalError):
+    """The host presents a certificate other than the one saved; nothing was sent."""
+
+
+async def _pinned_transport(hass: HomeAssistant, cfg: Mapping[str, Any]) -> SecureTransport:
+    """A transport for `cfg`; when a fingerprint is pinned, it is checked first.
+
+    The check is a request without any credential, so a credential typed into
+    Reauth or Reconfigure never reaches a certificate other than the saved one.
+    """
+    transport = _transport(hass, cfg)
+    known = cfg.get(CONF_FINGERPRINT)
+    if known:
+        seen = await transport.async_read_fingerprint()
+        if seen and seen != known:
+            raise CertificateChangedError("The certificate has changed")
+    return transport
 
 
 def _transport(hass: HomeAssistant, cfg: Mapping[str, Any]) -> SecureTransport:
@@ -166,7 +188,7 @@ async def _read_omada(
     hass: HomeAssistant, cfg: Mapping[str, Any]
 ) -> tuple[list[OmadaClientEntry], str | None]:
     """Read Omada's client list; also return the certificate's fingerprint."""
-    transport = _transport(hass, cfg)
+    transport = await _pinned_transport(hass, cfg)
     client = OmadaClient(
         transport,
         cfg[CONF_CONTROLLER_ID],
@@ -182,7 +204,7 @@ async def _read_opnsense(
     hass: HomeAssistant, cfg: Mapping[str, Any]
 ) -> tuple[list[ArpEntry], str | None]:
     """Read OPNsense's ARP table; also return the certificate's fingerprint."""
-    transport = _transport(hass, cfg)
+    transport = await _pinned_transport(hass, cfg)
     client = OpnsenseClient(transport, cfg[CONF_API_KEY], cfg[CONF_API_SECRET])
     return await client.async_get_arp(), transport.fingerprint
 
@@ -482,6 +504,8 @@ class PresenceArrivalConfigFlow(ConfigFlow, domain=DOMAIN):
             cfg, errors = await VALIDATORS[name](self.hass, user_input, existing, mode)
             if cfg is not None:
                 return await self._async_saved(name, cfg)
+            if errors.get("base") == "certificate_changed":
+                await self._async_report_certificate(name, existing)
         # Never put a secret back into a form.
         shown = {k: v for k, v in existing.items() if k not in SECRET_KEYS}
         return self.async_show_form(
@@ -491,6 +515,25 @@ class PresenceArrivalConfigFlow(ConfigFlow, domain=DOMAIN):
             ),
             errors=errors,
         )
+
+    async def _async_report_certificate(self, name: str, existing: Mapping[str, Any]) -> None:
+        """Raise the certificate_changed repair, so the new certificate can be trusted there.
+
+        The pinned probe stopped before sending anything; this reads the new
+        fingerprint again, without a credential, for the repair to offer.
+        """
+        known = existing.get(CONF_FINGERPRINT)
+        try:
+            seen = await _transport(self.hass, existing).async_read_fingerprint()
+        except PresenceArrivalError:
+            return
+        if seen and seen != known:
+            entry = (
+                self._get_reconfigure_entry()
+                if self._mode == "reconfigure"
+                else self._get_reauth_entry()
+            )
+            repairs.async_report_certificate_changed(self.hass, entry, name, seen)
 
     async def _async_saved(self, name: str, cfg: dict[str, Any]) -> ConfigFlowResult:
         """The service passed its test: move on, or save into the entry."""
@@ -684,8 +727,9 @@ class PresenceArrivalOptionsFlow(OptionsFlowWithReload):
 
 
 def _client_label(client: OmadaClientEntry) -> str:
-    label = f"{client.mac} ({client.hostname})" if client.hostname else client.mac
-    return f"{label} (online)" if client.active else label
+    """The hostname Omada knows a phone by, then its MAC and whether it is online."""
+    details = f"{client.mac}, online" if client.active else client.mac
+    return f"{client.hostname} ({details})" if client.hostname else details
 
 
 class ResidentSubentryFlow(ConfigSubentryFlow):
@@ -777,6 +821,4 @@ class ResidentSubentryFlow(ConfigSubentryFlow):
             return []
         clients = sorted(result[0], key=lambda c: (not c.active, c.mac))
         self._hostnames = {c.mac: c.hostname for c in clients if c.hostname}
-        return [
-            SelectOptionDict(value=c.mac, label=_client_label(c)) for c in clients
-        ]
+        return [SelectOptionDict(value=c.mac, label=_client_label(c)) for c in clients]

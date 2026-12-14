@@ -4,7 +4,9 @@ The services' clients are mocked where config_flow.py imports them; the flows
 run through Home Assistant's own flow managers, never by calling a step.
 """
 
+import json
 from collections.abc import Generator
+from pathlib import Path
 from types import SimpleNamespace
 from unittest.mock import patch
 
@@ -83,10 +85,16 @@ def services() -> Generator[SimpleNamespace]:
             OmadaClientEntry(mac="11:22:33:44:55:66", active=False),
         ]
         opnsense.return_value.async_get_arp.return_value = []
-        transport.return_value.fingerprint = FINGERPRINT
+        _certificate_is(transport, FINGERPRINT)
         yield SimpleNamespace(
             omada=omada, opnsense=opnsense, google=google, here=here, transport=transport
         )
+
+
+def _certificate_is(transport: object, fingerprint: str) -> None:
+    """Every connection the transport makes, the pre-flight included, meets `fingerprint`."""
+    transport.return_value.fingerprint = fingerprint
+    transport.return_value.async_read_fingerprint.return_value = fingerprint
 
 
 def _entry(**overrides: object) -> MockConfigEntry:
@@ -363,6 +371,31 @@ async def test_opnsense_needs_key_and_secret(
     assert result["errors"] == {"base": "credentials_missing"}
 
 
+def _form_steps(node: object, path: str = "") -> Generator[tuple[str, dict]]:
+    if isinstance(node, dict):
+        if isinstance(node.get("data"), dict):
+            yield path, node
+        for key, value in node.items():
+            yield from _form_steps(value, f"{path}/{key}")
+
+
+def test_every_form_field_has_a_one_sentence_description() -> None:
+    """Each field of each form has a label and a description of one sentence."""
+    strings = json.loads(
+        (
+            Path(__file__).parents[1] / "custom_components/presence_arrival/translations/en.json"
+        ).read_text()
+    )
+    steps = dict(_form_steps(strings))
+    assert {"/config/step/network", "/config/step/reauth_here"} <= steps.keys()
+    for path, step in steps.items():
+        descriptions = step.get("data_description", {})
+        assert descriptions.keys() == step["data"].keys(), path
+        for field, text in descriptions.items():
+            body = text.rstrip(".")
+            assert text.endswith(".") and ". " not in body, f"{path}/{field}: {text}"
+
+
 def test_secret_fields_are_masked() -> None:
     """Every credential field is a password selector; none is plain text."""
     for schema in (OMADA_SCHEMA, OPNSENSE_SCHEMA, TRAVEL_TIME_SCHEMA):
@@ -419,8 +452,11 @@ async def test_add_resident_picks_a_phone_from_omadas_list(
     entry.add_to_hass(hass)
     result = await _resident_flow(hass, entry)
     assert result["type"] is FlowResultType.FORM
+    assert [o["label"] for o in _options(result)] == [
+        "alex-phone (aa:bb:cc:dd:ee:ff, online)",
+        "11:22:33:44:55:66",
+    ]
     assert [o["value"] for o in _options(result)] == [PHONE, "11:22:33:44:55:66"]
-    assert "alex-phone" in _options(result)[0]["label"]
 
     result = await hass.config_entries.subentries.async_configure(
         result["flow_id"],
@@ -597,7 +633,7 @@ async def test_reconfigure_omada_keeps_blank_credentials_and_records_a_new_certi
     hass: HomeAssistant, services: SimpleNamespace
 ) -> None:
     """A new host is tested; empty credential fields keep the saved ones."""
-    services.transport.return_value.fingerprint = NEW_FINGERPRINT
+    _certificate_is(services.transport, NEW_FINGERPRINT)
     entry = _entry()
     entry.add_to_hass(hass)
     result = await _reconfigure(hass, entry, "reconfigure_omada")
@@ -608,6 +644,8 @@ async def test_reconfigure_omada_keeps_blank_credentials_and_records_a_new_certi
     assert entry.data["omada"]["api_key"] == OMADA["api_key"]
     assert entry.data["omada"]["fingerprint"] == NEW_FINGERPRINT
     assert entry.data["opnsense"]["api_key"] == OPNSENSE["api_key"]
+    # A new host has no pin to check before the credential goes out.
+    assert services.transport.call_args.kwargs["known_fingerprint"] is None
 
 
 async def test_reconfigure_refuses_http_and_shows_errors(
@@ -683,32 +721,76 @@ async def test_reauth_omada_asks_only_for_its_credential(
     assert entry.data["opnsense"]["api_key"] == OPNSENSE["api_key"]
 
 
-async def test_reauth_pins_the_saved_certificate(
+async def test_reauth_meets_a_new_certificate_and_sends_nothing(
     hass: HomeAssistant, services: SimpleNamespace
 ) -> None:
-    """A new certificate at reauth is refused, and the saved fingerprint stays."""
+    """The probe is pinned to the saved fingerprint; a new one stops it before any credential."""
+    _certificate_is(services.transport, NEW_FINGERPRINT)
+    entry = _entry()
+    entry.add_to_hass(hass)
+    result = await entry.start_reauth_flow(hass, context={"credential": "omada"})
+    result = await _submit(hass, result, {"api_key": "new-key"})
+
+    assert (result["type"], result["step_id"]) == (FlowResultType.FORM, "reauth_omada")
+    assert result["errors"] == {"base": "certificate_changed"}
+    assert services.transport.call_args.kwargs["known_fingerprint"] == FINGERPRINT
+    services.omada.assert_not_called()  # the new key never left Home Assistant
+    assert entry.data["omada"]["fingerprint"] == FINGERPRINT
+    assert entry.data["omada"]["api_key"] == OMADA["api_key"]
+    # The certificate_changed repair offers to trust the new one; the source is not stopped.
+    issue = ir.async_get(hass).async_get_issue(DOMAIN, "certificate_changed_omada")
+    assert issue is not None
+    assert issue.data["fingerprint"] == NEW_FINGERPRINT
+
+
+async def test_reauth_opnsense_meets_a_new_certificate_and_sends_nothing(
+    hass: HomeAssistant, services: SimpleNamespace
+) -> None:
+    """The same pin for OPNsense's key and secret."""
+    _certificate_is(services.transport, NEW_FINGERPRINT)
+    entry = _entry()
+    entry.add_to_hass(hass)
+    result = await entry.start_reauth_flow(hass, context={"credential": "opnsense"})
+    result = await _submit(hass, result, {"api_key": "new-key", "api_secret": "new-secret"})
+
+    assert result["errors"] == {"base": "certificate_changed"}
+    services.opnsense.assert_not_called()
+    assert entry.data["opnsense"]["fingerprint"] == FINGERPRINT
+    assert entry.data["opnsense"]["api_key"] == OPNSENSE["api_key"]
+    assert ir.async_get(hass).async_get_issue(DOMAIN, "certificate_changed_opnsense")
+
+
+async def test_reconfigure_same_host_meets_a_new_certificate_and_sends_nothing(
+    hass: HomeAssistant, services: SimpleNamespace
+) -> None:
+    """Keeping the host keeps the pin: a new certificate is refused and nothing is saved."""
+    _certificate_is(services.transport, NEW_FINGERPRINT)
+    entry = _entry()
+    entry.add_to_hass(hass)
+    result = await _reconfigure(hass, entry, "reconfigure_opnsense")
+    result = await _submit(hass, result, OPNSENSE | {"api_key": "new-key", "api_secret": "new"})
+
+    assert result["errors"] == {"base": "certificate_changed"}
+    assert services.transport.call_args.kwargs["known_fingerprint"] == FINGERPRINT
+    services.opnsense.assert_not_called()
+    assert entry.data["opnsense"] == OPNSENSE | {"fingerprint": FINGERPRINT}
+    issue = ir.async_get(hass).async_get_issue(DOMAIN, "certificate_changed_opnsense")
+    assert issue is not None
+    assert issue.data["fingerprint"] == NEW_FINGERPRINT
+
+
+async def test_a_certificate_that_changes_during_the_probe_is_not_saved(
+    hass: HomeAssistant, services: SimpleNamespace
+) -> None:
+    """The pre-flight matched but the probe met another certificate: refused, nothing saved."""
     services.transport.return_value.fingerprint = NEW_FINGERPRINT
     entry = _entry()
     entry.add_to_hass(hass)
     result = await entry.start_reauth_flow(hass, context={"credential": "omada"})
     result = await _submit(hass, result, {"api_key": "new-key"})
-    assert result["errors"] == {"base": "certificate_changed"}
-    assert services.transport.call_args.kwargs["known_fingerprint"] == FINGERPRINT
-    assert entry.data["omada"]["fingerprint"] == FINGERPRINT
-    assert entry.data["omada"]["api_key"] == OMADA["api_key"]
 
-
-async def test_reconfigure_same_host_pins_the_saved_certificate(
-    hass: HomeAssistant, services: SimpleNamespace
-) -> None:
-    """Keeping the host keeps the pin: a new certificate is refused."""
-    services.transport.return_value.fingerprint = NEW_FINGERPRINT
-    entry = _entry()
-    entry.add_to_hass(hass)
-    result = await _reconfigure(hass, entry, "reconfigure_opnsense")
-    result = await _submit(hass, result, OPNSENSE)
     assert result["errors"] == {"base": "certificate_changed"}
-    assert entry.data["opnsense"]["fingerprint"] == FINGERPRINT
+    assert entry.data["omada"] == OMADA | {"fingerprint": FINGERPRINT}
 
 
 @pytest.mark.usefixtures("mock_setup_entry")

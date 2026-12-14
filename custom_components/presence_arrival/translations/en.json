@@ -41,12 +41,12 @@
         "data_description": {
           "host": "The controller's hostname or IP address.",
           "port": "Leave empty for 443.",
-          "verify_ssl": "Turn off only for a self-signed certificate. Home Assistant then remembers the certificate and tells you if it changes.",
+          "verify_ssl": "Turn off only for a self-signed certificate; either way its fingerprint is saved, and a change is flagged.",
           "controller_id": "The ID in the Open API settings (omadacId).",
           "site": "The name of the site the Wi-Fi belongs to.",
-          "api_key": "API Key mode. Leave the client ID and secret empty. When changing settings later, leave all credentials empty to keep the saved ones.",
-          "client_id": "Client mode.",
-          "client_secret": "Client mode."
+          "api_key": "An Omada API key (API Key mode), given instead of a client ID and secret.",
+          "client_id": "The client ID of a read-only Open API application (Client mode), given with its secret.",
+          "client_secret": "The secret of that Open API application, given with its client ID."
         }
       },
       "opnsense": {
@@ -62,9 +62,9 @@
         "data_description": {
           "host": "The firewall's hostname or IP address.",
           "port": "Leave empty for 443.",
-          "verify_ssl": "Turn off only for a self-signed certificate. Home Assistant then remembers the certificate and tells you if it changes.",
-          "api_key": "When changing settings later, leave the key and secret empty to keep the saved ones.",
-          "api_secret": "Shown once by OPNsense when the key is made."
+          "verify_ssl": "Turn off only for a self-signed certificate; either way its fingerprint is saved, and a change is flagged.",
+          "api_key": "The API key of an OPNsense user that has only the Diagnostics: ARP Table privilege.",
+          "api_secret": "The secret OPNsense shows once, when the key is made."
         }
       },
       "travel_time": {
@@ -75,8 +75,8 @@
           "here_api_key": "HERE API key"
         },
         "data_description": {
-          "google_api_key": "Optional. When changing settings later, leave empty to keep the saved key.",
-          "here_api_key": "Optional. When changing settings later, leave empty to keep the saved key."
+          "google_api_key": "Optional: a Google key restricted to the Routes API.",
+          "here_api_key": "Optional: a HERE key restricted to Routing."
         }
       },
       "reconfigure": {
@@ -115,14 +115,14 @@
           "client_secret": "Client secret"
         },
         "data_description": {
-          "host": "The hostname or IP address, without https://.",
+          "host": "The controller's hostname or IP address, without `https://`.",
           "port": "Leave empty for 443.",
-          "verify_ssl": "Turn off only for a self-signed certificate. Home Assistant then remembers the certificate and tells you if it changes.",
+          "verify_ssl": "Turn off only for a self-signed certificate; either way its fingerprint is saved, and a change is flagged.",
           "controller_id": "The ID in the Open API settings (omadacId).",
           "site": "The name of the site the Wi-Fi belongs to.",
-          "api_key": "Leave all credentials empty to keep the saved ones.",
-          "client_id": "Client mode.",
-          "client_secret": "Client mode."
+          "api_key": "A new API key, or leave every credential empty to keep the saved one.",
+          "client_id": "A new client ID (Client mode), given with its secret.",
+          "client_secret": "A new client secret (Client mode), given with its client ID."
         }
       },
       "reconfigure_opnsense": {
@@ -136,11 +136,11 @@
           "api_secret": "API secret"
         },
         "data_description": {
-          "host": "The hostname or IP address, without https://.",
+          "host": "The firewall's hostname or IP address, without `https://`.",
           "port": "Leave empty for 443.",
-          "verify_ssl": "Turn off only for a self-signed certificate. Home Assistant then remembers the certificate and tells you if it changes.",
-          "api_key": "Leave the key and secret empty to keep the saved ones.",
-          "api_secret": "Leave the key and secret empty to keep the saved ones."
+          "verify_ssl": "Turn off only for a self-signed certificate; either way its fingerprint is saved, and a change is flagged.",
+          "api_key": "A new API key, or leave the key and secret empty to keep the saved ones.",
+          "api_secret": "The new key's secret, or empty to keep the saved one."
         }
       },
       "reconfigure_travel_time": {
@@ -164,9 +164,9 @@
           "client_secret": "Client secret"
         },
         "data_description": {
-          "api_key": "API Key mode. Leave the client ID and secret empty.",
-          "client_id": "Client mode. Give the secret too.",
-          "client_secret": "Client mode. Give the client ID too."
+          "api_key": "A new API key (API Key mode), with the client ID and secret left empty.",
+          "client_id": "A new client ID (Client mode), given with its secret.",
+          "client_secret": "A new client secret (Client mode), given with its client ID."
         }
       },
       "reauth_opnsense": {
@@ -177,8 +177,8 @@
           "api_secret": "API secret"
         },
         "data_description": {
-          "api_key": "The firewall's new API key.",
-          "api_secret": "Shown once by OPNsense when the key is made."
+          "api_key": "The firewall's new API key, for a user that has only the Diagnostics: ARP Table privilege.",
+          "api_secret": "The secret OPNsense shows once, when the key is made."
         }
       },
       "reauth_google": {
@@ -233,7 +233,7 @@
       "step": {
         "user": {
           "title": "Add Resident",
-          "description": "Who to follow: their person, the Companion app's GPS tracker on their phone, and the phone on your Wi-Fi.",
+          "description": "Who to follow: their person, the Companion app's GPS tracker on their phone, and the phone on your Wi-Fi. Turn off the phone's private Wi-Fi address for this network, or its MAC keeps changing.",
           "data": {
             "person": "Person",
             "tracker": "Companion GPS tracker",
@@ -243,8 +243,8 @@
           "data_description": {
             "person": "The person this Resident is.",
             "tracker": "The device tracker of the Home Assistant Companion app.",
-            "phone_mac": "Pick from Omada's clients, or type one, or leave empty for a Resident followed by GPS alone. Turn off the phone's private Wi-Fi address for this network, or its MAC changes.",
-            "phone_hostname": "Optional. Used to find the phone if its MAC changes."
+            "phone_mac": "Pick the phone from Omada's clients or type its MAC, or leave this empty to follow the Resident by GPS alone.",
+            "phone_hostname": "Optional: the name Omada knows the phone by (filled in when the phone is picked from the list), used to find it if its MAC changes."
           }
         },
         "reconfigure": {
@@ -260,7 +260,7 @@
             "person": "The person this Resident is.",
             "tracker": "The device tracker of the Home Assistant Companion app.",
             "phone_mac": "Pick from Omada's clients, or type one, or leave empty for GPS alone.",
-            "phone_hostname": "Optional. Used to find the phone if its MAC changes."
+            "phone_hostname": "Optional: the name Omada knows the phone by (filled in when the phone is picked from the list), used to find it if its MAC changes."
           }
         }
       },

@@ -66,8 +66,8 @@ def mock_omada(aioclient_mock: AiohttpClientMocker, token: str = "omada_token") 
 async def test_omada_client_mode(hass: HomeAssistant, aioclient_mock: AiohttpClientMocker) -> None:
     mock_omada(aioclient_mock)
     assert await omada(hass).async_get_clients() == [
-        OmadaClientEntry(MAC_A, True),
-        OmadaClientEntry(MAC_B, False),
+        OmadaClientEntry(MAC_A, True, "phone-a"),  # hostName, lower case
+        OmadaClientEntry(MAC_B, False, "phone-b"),
     ]
     methods = [call[0] for call in aioclient_mock.mock_calls]
     assert methods == ["POST", "GET", "GET"]  # token, site list, the client list once
@@ -351,6 +351,27 @@ async def test_a_known_fingerprint_that_differs_is_reported(
     tls = transport(hass, known_fingerprint="aa" * 32, fingerprint_reader=lambda r: "cc" * 32)
     await OpnsenseClient(tls, "k", "s").async_get_arp()
     assert tls.fingerprint_changed
+
+
+async def test_the_fingerprint_is_read_without_a_credential(
+    hass: HomeAssistant, aioclient_mock: AiohttpClientMocker
+) -> None:
+    """The pre-flight sends nothing but a bare GET, and any answer will do."""
+    aioclient_mock.get(f"{BASE}/", status=HTTPStatus.FOUND, text="")
+    tls = transport(hass, known_fingerprint="aa" * 32, fingerprint_reader=lambda r: "cc" * 32)
+    assert await tls.async_read_fingerprint() == "cc" * 32
+    (call,) = aioclient_mock.mock_calls
+    assert (call[0], str(call[1])) == ("GET", f"{BASE}/")
+    assert call[2] is None and not call[3]  # no body, no headers
+    assert tls.fingerprint == "aa" * 32  # reading is not trusting
+
+
+async def test_the_fingerprint_pre_flight_reports_an_unreachable_host(
+    hass: HomeAssistant, aioclient_mock: AiohttpClientMocker
+) -> None:
+    aioclient_mock.get(f"{BASE}/", exc=aiohttp.ClientError())
+    with pytest.raises(PresenceArrivalConnectionError):
+        await transport(hass).async_read_fingerprint()
 
 
 # --- Logs ----------------------------------------------------------------

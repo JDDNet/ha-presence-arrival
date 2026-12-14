@@ -94,6 +94,27 @@ class SecureTransport:
         except ValueError as err:
             raise PresenceArrivalDataError("The reply is not JSON") from err
 
+    async def async_read_fingerprint(self) -> str | None:
+        """Return the fingerprint of the certificate the host presents now.
+
+        A bare GET of `/` carrying no credential, so a pinned certificate can
+        be checked before anything secret is sent. Any HTTP status will do;
+        the body is never read, and `self.fingerprint` is left as it is.
+        """
+        try:
+            async with self._session.request(
+                "GET",
+                self.base.with_path("/"),
+                timeout=TIMEOUT,
+                ssl=None if self._verify_ssl else False,
+                allow_redirects=False,
+            ) as response:
+                return self._read_fingerprint(response)
+        except (aiohttp.ClientError, TimeoutError) as err:
+            raise PresenceArrivalConnectionError(
+                f"Cannot reach the controller ({type(err).__name__})"
+            ) from err
+
     def _note_fingerprint(self, response: aiohttp.ClientResponse) -> None:
         seen = self._read_fingerprint(response)
         if seen is None:
