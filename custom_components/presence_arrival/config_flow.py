@@ -691,7 +691,9 @@ def _client_label(client: OmadaClientEntry) -> str:
 class ResidentSubentryFlow(ConfigSubentryFlow):
     """Add Resident, and edit one: a person, their Companion GPS tracker and phone."""
 
-    _hostnames: dict[str, str] = {}
+    def __init__(self) -> None:
+        super().__init__()
+        self._hostnames: dict[str, str] = {}
 
     async def async_step_user(self, user_input: dict[str, Any] | None = None) -> SubentryFlowResult:
         """Add a Resident."""
