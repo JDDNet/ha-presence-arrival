@@ -135,9 +135,12 @@ async def test_waze_seconds_for_driving() -> None:
 
 @pytest.mark.parametrize("mode", [TravelMode.WALKING, TravelMode.CYCLING])
 async def test_waze_drives_only(mode: TravelMode) -> None:
-    with patch(
-        "custom_components.presence_arrival.travel_time.WazeRouteCalculator", autospec=True
-    ) as calculator, pytest.raises(TravelTimeUnsupportedModeError):
+    with (
+        patch(
+            "custom_components.presence_arrival.travel_time.WazeRouteCalculator", autospec=True
+        ) as calculator,
+        pytest.raises(TravelTimeUnsupportedModeError),
+    ):
         await WazeTravelTimeClient().async_get_travel_time(HOME, WORK, mode)
     calculator.return_value.calc_routes.assert_not_called()
 
