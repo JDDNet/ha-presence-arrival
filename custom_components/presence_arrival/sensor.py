@@ -6,9 +6,9 @@ from datetime import datetime
 from typing import Any
 
 from homeassistant.components.sensor import (
+    RestoreSensor,
     SensorDeviceClass,
     SensorEntity,
-    RestoreSensor,
     SensorEntityDescription,
     SensorStateClass,
 )
