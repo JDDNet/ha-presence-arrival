@@ -1,0 +1,22 @@
+{
+  "domain": "presence_arrival",
+  "name": "Presence & Arrival",
+  "categories": [
+    "presence_location.network_presence",
+    "presence_location.phones_companion_apps"
+  ],
+  "codeowners": [
+    "@JDDNet"
+  ],
+  "config_flow": true,
+  "connectivity": [
+    "network",
+    "cloud"
+  ],
+  "documentation": "https://github.com/JDDNet/ha-presence-arrival",
+  "integration_type": "hub",
+  "iot_class": "local_polling",
+  "issue_tracker": "https://github.com/JDDNet/ha-presence-arrival/issues",
+  "requirements": [],
+  "version": "0.1.0"
+}

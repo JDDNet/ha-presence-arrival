@@ -1,0 +1,40 @@
+{
+  "$schema": "https://docs.renovatebot.com/renovate-schema.json",
+  "extends": ["config:recommended", "helpers:pinGitHubActionDigests"],
+  "enabledManagers": ["pep621", "github-actions"],
+  "labels": ["dependencies"],
+  "lockFileMaintenance": {
+    "enabled": true
+  },
+  "packageRules": [
+    {
+      "description": "The floor pins move only with the item's floor (hacs.json homeassistant), which is a decision; CI's latest leg already tests the newest Home Assistant",
+      "matchDatasources": ["pypi"],
+      "matchPackageNames": ["pytest-homeassistant", "homeassistant"],
+      "enabled": false
+    },
+    {
+      "description": "requires-python follows Home Assistant's own floor",
+      "matchManagers": ["pep621"],
+      "matchDepTypes": ["requires-python"],
+      "enabled": false
+    },
+    {
+      "description": "Python packages: wait 3 days before proposing a release. pep621 updates uv.lock with each bump; lockFileMaintenance refreshes the rest of the lock weekly",
+      "matchDatasources": ["pypi"],
+      "minimumReleaseAge": "3 days"
+    },
+    {
+      "description": "GitHub Actions: weekly, with a 7 day cooldown (hacs/action and hassfest are pinned to branch digests)",
+      "matchManagers": ["github-actions"],
+      "schedule": ["before 8am on monday"],
+      "minimumReleaseAge": "7 days"
+    },
+    {
+      "description": "Runner labels and action inputs stay as written",
+      "matchManagers": ["github-actions"],
+      "matchDepTypes": ["github-runner", "uses-with"],
+      "enabled": false
+    }
+  ]
+}

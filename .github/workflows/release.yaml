@@ -1,0 +1,46 @@
+# Check a published release of an integration, theme or macro library: its tag
+# is X.Y.Z, CHANGELOG.md has a section for it and, for an integration, the
+# manifest version equals it. The Marketplace installs the release's tagged
+# tree, so nothing is built or uploaded. A failure means the release is wrong:
+# delete it with its tag, fix the cause, and release again.
+# Installed by the ha-marketplace-publish skill; Renovate bumps the pins.
+name: Release
+
+on:
+  release:
+    types:
+      - published
+
+permissions: {}
+
+jobs:
+  verify:
+    name: Verify the release
+    runs-on: ubuntu-24.04
+    permissions:
+      contents: read
+    steps:
+      - name: Check out the tag
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: ${{ github.event.release.tag_name }}
+          persist-credentials: false
+
+      - name: Tag, CHANGELOG.md and version agree
+        env:
+          TAG: ${{ github.event.release.tag_name }}
+        run: |
+          fail() {
+            echo "::error::$*"
+            exit 1
+          }
+          [[ "$TAG" =~ ^(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)$ ]] ||
+            fail "Tag $TAG is not X.Y.Z (no v): the Marketplace shows the tag as the version"
+          grep -qxF "## $TAG" CHANGELOG.md || fail "CHANGELOG.md has no '## $TAG' section"
+          shopt -s nullglob
+          for manifest in custom_components/*/manifest.json; do
+            version=$(jq -r .version "$manifest")
+            [[ "$version" == "$TAG" ]] ||
+              fail "$manifest has version $version, not $TAG: the Marketplace refuses an integration whose version differs from the tag"
+          done
+          echo "Release $TAG: tag, CHANGELOG.md and version agree"

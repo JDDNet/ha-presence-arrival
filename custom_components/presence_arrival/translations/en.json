@@ -1,0 +1,34 @@
+{
+  "config": {
+    "step": {
+      "user": {
+        "description": "Enter the address of your Presence & Arrival device.",
+        "data": {
+          "host": "Host"
+        },
+        "data_description": {
+          "host": "The hostname or IP address of the device on your network."
+        }
+      }
+    },
+    "error": {
+      "cannot_connect": "Failed to connect to the device. Check the address and that the device is on.",
+      "unknown": "Unexpected error. The Home Assistant log has the details."
+    },
+    "abort": {
+      "already_configured": "This device is already set up."
+    }
+  },
+  "entity": {
+    "sensor": {
+      "value": {
+        "name": "Value"
+      }
+    }
+  },
+  "exceptions": {
+    "update_failed": {
+      "message": "Could not read the device: {error}"
+    }
+  }
+}
