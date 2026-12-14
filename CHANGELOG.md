@@ -4,7 +4,7 @@ Every release of Presence & Arrival, newest first. Each section is the GitHub re
 
 ## Unreleased
 
-- Decides who is in and whether the house is Home or Away, from the home network and phone location, with a Presence override and a dry run.
+- Decides who is in and whether the house is Home or Away, from the home network and phone location, with a Presence override and a dry run. Its tests replay a reconstruction of the 13 Dec probe log built from ADR 0016's figures, not the original samples.
 
 ## 0.1.0
 

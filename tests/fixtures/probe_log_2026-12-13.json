@@ -1,5 +1,5 @@
 {
- "comment": "Redacted probe log of 13 Dec, one segment per run of minutes. MACs are IEEE documentation addresses, IPs RFC 5737, hostnames and names invented; no coordinates, only a location state and its age.",
+ "comment": "Reconstruction of the 13 Dec probe log from the figures in ADR 0016 (round segment times and an assumed 240-minute stale location for the drop), not the prototype's 30-second samples; one segment per run of minutes. MACs are IEEE documentation addresses, IPs RFC 5737, hostnames and names invented; no coordinates, only a location state and its age.",
  "residents": [
   {
    "name": "Resident A",

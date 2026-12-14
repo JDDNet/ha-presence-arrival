@@ -87,7 +87,7 @@ def resident_is_in(
     """Whether a Resident is in."""
     if on_the_network:
         return True
-    if location is None or location.state != "not_home" or location.updated is None:
+    if location is None or location.state in ("home", "unknown", "unavailable") or location.updated is None:
         return True
     return now - location.updated > max_age
 

@@ -147,12 +147,13 @@ def _clients(rows: list[dict] | None) -> list[Client] | None:
     return None if rows is None else [Client(r["mac"], r["hostname"]) for r in rows]
 
 
-def _replay() -> tuple[list[str], list[str]]:
+def _replay() -> tuple[list[str], list[str], list[bool | None]]:
     log = json.loads(FIXTURE.read_text())
     residents = [Resident(r["name"], r["mac"], r["hostname"]) for r in log["residents"]]
     tracker = HouseTracker(minutes_before_away=10)
     states: list[str] = []
     notes: list[str] = []
+    seen: list[bool | None] = []
     for seg in log["segments"]:
         start = datetime.strptime(seg["from"], "%H:%M").replace(year=2026, month=12, day=13)
         end = datetime.strptime(seg["to"], "%H:%M").replace(year=2026, month=12, day=13)
@@ -161,31 +162,47 @@ def _replay() -> tuple[list[str], list[str]]:
             location = Location(
                 seg["location"]["state"], now - timedelta(minutes=seg["location"]["age_minutes"])
             )
-            ins = [
-                resident_is_in(
-                    on_network(r, _clients(seg["omada"]), _clients(seg["arp"])), location, now
-                )
-                for r in residents
+            net = [
+                on_network(r, _clients(seg["omada"]), _clients(seg["arp"])) for r in residents
             ]
+            seen.append(net[0])
+            ins = [resident_is_in(n, location, now) for n in net]
             states.append(tracker.update(now, ins).house)
             notes.append(seg["note"])
             now += timedelta(minutes=1)
-    return states, notes
+    return states, notes, seen
+
+
+def test_a_named_zone_counts_as_out() -> None:
+    assert not resident_is_in(False, loc("Work"), NOW)
 
 
 def test_replay_is_never_away_during_the_outages_and_the_drop() -> None:
-    states, _ = _replay()
+    states, _, _ = _replay()
     assert len(states) == 16 * 60
     assert set(states) == {"home"}
 
 
 def test_replay_covers_the_omada_outage_the_double_outage_and_the_8_minute_drop() -> None:
-    _, notes = _replay()
+    _, notes, _ = _replay()
     assert notes.count("Omada controller down; ARP still sees the phones") == 45
     assert sum("both unavailable" in n for n in notes) == 30
     assert sum("8-minute drop" in n for n in notes) == 8
     assert sum("for 73 minutes" in n for n in notes) == 73
     assert sum("for 120 minutes" in n for n in notes) == 120
+
+
+def test_replay_on_the_network_follows_omada_then_arp_then_unknown() -> None:
+    _, notes, seen = _replay()
+
+    def during(text: str) -> list[bool | None]:
+        return [v for v, n in zip(seen, notes) if text in n]
+
+    assert during("Omada controller down") == [True] * 45
+    assert during("both unavailable") == [None] * 30
+    assert during("8-minute drop") == [False] * 8
+    assert during("for 73 minutes") == [False] * 73
+    assert during("for 120 minutes") == [False] * 120
 
 
 def test_fixture_holds_no_real_mac_ip_hostname_or_coordinate() -> None:
