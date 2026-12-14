@@ -6,6 +6,8 @@ Every release of Presence & Arrival, newest first. Each section is the GitHub re
 
 - Decides who is in and whether the house is Home or Away, from the home network and phone location, with a Presence override and a dry run. Its tests replay a reconstruction of the 13 Dec probe log built from ADR 0016's figures, not the original samples.
 
+- Adds travel-time clients for Google Routes, HERE Routing and Waze (driving only), each returning seconds to arrive or a typed error, with a key check for Google and HERE. Requires `python-google-maps-routing-api==0.0.4`, `here-routing==1.2.0` and `pywaze==1.2.4`, the versions Home Assistant's own travel-time integrations use.
+
 ## 0.1.0
 
 - First release: Knows who is home and who is coming home when, from the home Wi-Fi, phone GPS and travel times.

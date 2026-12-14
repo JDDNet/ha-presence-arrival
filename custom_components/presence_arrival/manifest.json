@@ -17,6 +17,10 @@
   "integration_type": "hub",
   "iot_class": "local_polling",
   "issue_tracker": "https://github.com/JDDNet/ha-presence-arrival/issues",
-  "requirements": [],
+  "requirements": [
+    "python-google-maps-routing-api==0.0.4",
+    "here-routing==1.2.0",
+    "pywaze==1.2.4"
+  ],
   "version": "0.1.0"
 }
