@@ -277,6 +277,32 @@ def _address(user_input: Mapping[str, Any], errors: Errors) -> dict[str, Any]:
     return address
 
 
+def _pin(base: dict[str, Any], existing: Mapping[str, Any], mode: str) -> None:
+    """Carry the saved fingerprint into the probe when the address is unchanged."""
+    known = existing.get(CONF_FINGERPRINT)
+    if not known:
+        return
+    same = mode == "reauth" or (
+        mode == "reconfigure"
+        and base.get(CONF_HOST) == existing.get(CONF_HOST)
+        and base.get(CONF_PORT) == existing.get(CONF_PORT)
+    )
+    if same:
+        base[CONF_FINGERPRINT] = known
+
+
+def _fingerprint_result(
+    cfg: dict[str, Any], seen: str | None
+) -> tuple[dict[str, Any] | None, Errors]:
+    """Save the seen fingerprint, unless it differs from the one the probe was pinned to."""
+    known = cfg.get(CONF_FINGERPRINT)
+    if known and seen and seen != known:
+        return None, {"base": "certificate_changed"}
+    if seen:
+        cfg[CONF_FINGERPRINT] = seen
+    return cfg, {}
+
+
 def _credentials(
     keys: tuple[str, ...], user_input: Mapping[str, Any], existing: Mapping[str, Any], mode: str
 ) -> dict[str, Any]:
@@ -297,6 +323,7 @@ async def _validate_omada(
         base = _address(user_input, errors)
         base[CONF_CONTROLLER_ID] = str(user_input[CONF_CONTROLLER_ID]).strip()
         base[CONF_SITE] = str(user_input[CONF_SITE]).strip()
+    _pin(base, existing, mode)
     creds = _credentials(OMADA_CREDENTIAL_KEYS, user_input, existing, mode)
     if CONF_API_KEY in creds and (CONF_CLIENT_ID in creds or CONF_CLIENT_SECRET in creds):
         errors["base"] = "credentials_both"
@@ -310,9 +337,7 @@ async def _validate_omada(
     result, error = await _probe(_read_omada(hass, cfg))
     if error or result is None:
         return None, {"base": error or "unknown"}
-    if result[1]:
-        cfg[CONF_FINGERPRINT] = result[1]
-    return cfg, {}
+    return _fingerprint_result(cfg, result[1])
 
 
 async def _validate_opnsense(
@@ -323,6 +348,7 @@ async def _validate_opnsense(
         base = {k: existing[k] for k in (CONF_HOST, CONF_PORT, CONF_VERIFY_SSL) if k in existing}
     else:
         base = _address(user_input, errors)
+    _pin(base, existing, mode)
     creds = _credentials((CONF_API_KEY, CONF_API_SECRET), user_input, existing, mode)
     if len(creds) < 2:
         errors["base"] = "credentials_missing"
@@ -332,9 +358,7 @@ async def _validate_opnsense(
     result, error = await _probe(_read_opnsense(hass, cfg))
     if error or result is None:
         return None, {"base": error or "unknown"}
-    if result[1]:
-        cfg[CONF_FINGERPRINT] = result[1]
-    return cfg, {}
+    return _fingerprint_result(cfg, result[1])
 
 
 async def _validate_keys(
@@ -659,8 +683,15 @@ class PresenceArrivalOptionsFlow(OptionsFlowWithReload):
         return self.async_show_form(step_id="init", data_schema=schema)
 
 
+def _client_label(client: OmadaClientEntry) -> str:
+    label = f"{client.mac} ({client.hostname})" if client.hostname else client.mac
+    return f"{label} (online)" if client.active else label
+
+
 class ResidentSubentryFlow(ConfigSubentryFlow):
     """Add Resident, and edit one: a person, their Companion GPS tracker and phone."""
+
+    _hostnames: dict[str, str] = {}
 
     async def async_step_user(self, user_input: dict[str, Any] | None = None) -> SubentryFlowResult:
         """Add a Resident."""
@@ -676,6 +707,7 @@ class ResidentSubentryFlow(ConfigSubentryFlow):
         self, step_id: str, user_input: dict[str, Any] | None
     ) -> SubentryFlowResult:
         entry = self._get_entry()
+        options = await self._async_phone_options(entry)
         subentry = self._get_reconfigure_subentry() if step_id == "reconfigure" else None
         errors: Errors = {}
         if user_input is not None:
@@ -688,7 +720,11 @@ class ResidentSubentryFlow(ConfigSubentryFlow):
                     data[CONF_PHONE_MAC] = normalize_mac(mac)
                 except PresenceArrivalDataError:
                     errors[CONF_PHONE_MAC] = "invalid_mac"
-            if hostname := str(user_input.get(CONF_PHONE_HOSTNAME) or "").strip().lower():
+            hostname = str(user_input.get(CONF_PHONE_HOSTNAME) or "").strip().lower()
+            if not hostname and CONF_PHONE_MAC in data:
+                # Picked from Omada's list: keep the hostname Omada knows it by.
+                hostname = self._hostnames.get(data[CONF_PHONE_MAC], "")
+            if hostname:
                 data[CONF_PHONE_HOSTNAME] = hostname
             taken = {
                 s.unique_id
@@ -716,7 +752,7 @@ class ResidentSubentryFlow(ConfigSubentryFlow):
                 ),
                 probatio.Optional(CONF_PHONE_MAC): SelectSelector(
                     SelectSelectorConfig(
-                        options=await self._async_phone_options(entry),
+                        options=options,
                         custom_value=True,
                         mode=SelectSelectorMode.DROPDOWN,
                     )
@@ -738,7 +774,7 @@ class ResidentSubentryFlow(ConfigSubentryFlow):
         if result is None:
             return []
         clients = sorted(result[0], key=lambda c: (not c.active, c.mac))
+        self._hostnames = {c.mac: c.hostname for c in clients if c.hostname}
         return [
-            SelectOptionDict(value=c.mac, label=f"{c.mac} (online)" if c.active else c.mac)
-            for c in clients
+            SelectOptionDict(value=c.mac, label=_client_label(c)) for c in clients
         ]

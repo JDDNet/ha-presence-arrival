@@ -23,6 +23,7 @@ class OmadaClientEntry:
 
     mac: str  # lower case, colon separated
     active: bool  # whether the controller says it is online
+    hostname: str | None = None  # lower case, as the controller knows the device
 
 
 class OmadaClient:
@@ -162,4 +163,6 @@ def _parse_client(row: dict[str, Any]) -> OmadaClientEntry:
     active = row.get("active")
     if not isinstance(active, bool):
         raise PresenceArrivalDataError("A client has no online flag")
-    return OmadaClientEntry(mac=normalize_mac(row.get("mac")), active=active)
+    raw = row.get("hostName")
+    hostname = raw.strip().lower() if isinstance(raw, str) and raw.strip() else None
+    return OmadaClientEntry(mac=normalize_mac(row.get("mac")), active=active, hostname=hostname)

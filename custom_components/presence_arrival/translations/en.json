@@ -19,6 +19,10 @@
         "data": {
           "use_omada": "Omada controller",
           "use_opnsense": "OPNsense firewall"
+        },
+        "data_description": {
+          "use_omada": "Read who is on the Wi-Fi from an Omada controller.",
+          "use_opnsense": "Read the ARP table of an OPNsense firewall, as the fallback."
         }
       },
       "omada": {
@@ -91,6 +95,10 @@
         "data": {
           "latitude": "Latitude",
           "longitude": "Longitude"
+        },
+        "data_description": {
+          "latitude": "Defaults to your Home Assistant home.",
+          "longitude": "Defaults to your Home Assistant home."
         }
       },
       "reconfigure_omada": {
@@ -105,6 +113,16 @@
           "api_key": "API key",
           "client_id": "Client ID",
           "client_secret": "Client secret"
+        },
+        "data_description": {
+          "host": "The hostname or IP address, without https://.",
+          "port": "Leave empty for 443.",
+          "verify_ssl": "Turn off only for a self-signed certificate. Home Assistant then remembers the certificate and tells you if it changes.",
+          "controller_id": "The ID in the Open API settings (omadacId).",
+          "site": "The name of the site the Wi-Fi belongs to.",
+          "api_key": "Leave all credentials empty to keep the saved ones.",
+          "client_id": "Client mode.",
+          "client_secret": "Client mode."
         }
       },
       "reconfigure_opnsense": {
@@ -116,6 +134,13 @@
           "verify_ssl": "Check the certificate",
           "api_key": "API key",
           "api_secret": "API secret"
+        },
+        "data_description": {
+          "host": "The hostname or IP address, without https://.",
+          "port": "Leave empty for 443.",
+          "verify_ssl": "Turn off only for a self-signed certificate. Home Assistant then remembers the certificate and tells you if it changes.",
+          "api_key": "Leave the key and secret empty to keep the saved ones.",
+          "api_secret": "Leave the key and secret empty to keep the saved ones."
         }
       },
       "reconfigure_travel_time": {
@@ -124,6 +149,10 @@
         "data": {
           "google_api_key": "Google API key",
           "here_api_key": "HERE API key"
+        },
+        "data_description": {
+          "google_api_key": "Leave empty to keep the saved key.",
+          "here_api_key": "Leave empty to keep the saved key."
         }
       },
       "reauth_omada": {
@@ -133,6 +162,11 @@
           "api_key": "API key",
           "client_id": "Client ID",
           "client_secret": "Client secret"
+        },
+        "data_description": {
+          "api_key": "API Key mode. Leave the client ID and secret empty.",
+          "client_id": "Client mode. Give the secret too.",
+          "client_secret": "Client mode. Give the client ID too."
         }
       },
       "reauth_opnsense": {
@@ -141,6 +175,10 @@
         "data": {
           "api_key": "API key",
           "api_secret": "API secret"
+        },
+        "data_description": {
+          "api_key": "The firewall's new API key.",
+          "api_secret": "Shown once by OPNsense when the key is made."
         }
       },
       "reauth_google": {
@@ -148,6 +186,9 @@
         "description": "Enter a new Google API key.",
         "data": {
           "google_api_key": "Google API key"
+        },
+        "data_description": {
+          "google_api_key": "The new key, restricted to the Routes API."
         }
       },
       "reauth_here": {
@@ -155,6 +196,9 @@
         "description": "Enter a new HERE API key.",
         "data": {
           "here_api_key": "HERE API key"
+        },
+        "data_description": {
+          "here_api_key": "The new key, restricted to Routing."
         }
       }
     },
@@ -169,7 +213,8 @@
       "invalid_response": "The service answered with something unexpected. For Omada, check the controller ID and site name.",
       "api_not_enabled": "The key works, but its API is not enabled for it.",
       "rate_limited": "The service says there were too many requests. Try again in a few minutes.",
-      "unknown": "Unexpected error. The Home Assistant log has the details."
+      "unknown": "Unexpected error. The Home Assistant log has the details.",
+      "certificate_changed": "The certificate has changed since it was saved, so nothing was sent or saved. If you replaced it, trust the new one from the repair that appears; if not, check your network."
     },
     "abort": {
       "single_instance_allowed": "Presence & Arrival is already set up. It has one entry for the whole house.",
